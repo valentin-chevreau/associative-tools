@@ -211,7 +211,7 @@
         break;
       case 'button':
         box.appendChild(el('div', { class: 'mle-btn-wrap' }, [inl(b, 'label', 'mle-in-btn', 'Texte du bouton', { max: 60 })]));
-        box.appendChild(small(b, 'url', 'link', 'Lien : https://…' + (D.allowVars ? ' ou {planning_url}' : ''), 500));
+        box.appendChild(small(b, 'url', 'link', 'Lien : https://…' + (D.allowVars ? ' ou {planning_url}, {cancel_url}' : ''), 500));
         break;
       case 'stats':
         var grid = el('div', { class: 'mle-stats' });

@@ -737,6 +737,7 @@ if (!$suiteIsCli) {
         '/logistique/stops/validate.php',
         '/logistique/labels/public.php',
         '/mailing/unsubscribe.php',
+        '/mailing/slot_cancel.php',
     ];
 
     $is_public_page = false;

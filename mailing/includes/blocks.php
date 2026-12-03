@@ -121,7 +121,9 @@ function mailing_blocks_sanitize(PDO $pdo, $raw, bool $allowVars = false): array
                 $out[] = ['type' => 'image', 'file' => $file, 'alt' => $str($b['alt'] ?? '', 190), 'caption' => $str($b['caption'] ?? '', 190), 'url' => $url($b['url'] ?? '')];
                 break;
             case 'button':
-                $out[] = ['type' => 'button', 'label' => $str($b['label'] ?? '', 60), 'url' => $url($b['url'] ?? '')];
+                $btn = ['type' => 'button', 'label' => $str($b['label'] ?? '', 60), 'url' => $url($b['url'] ?? '')];
+                if (($b['variant'] ?? '') === 'ghost') $btn['variant'] = 'ghost';
+                $out[] = $btn;
                 break;
             case 'columns':
                 $out[] = ['type' => 'columns', 'left' => $str($b['left'] ?? '', 3000), 'right' => $str($b['right'] ?? '', 3000)];
@@ -158,10 +160,11 @@ function mailing_blocks_decode(string $json): array {
     return is_array($d) ? array_values(array_filter($d, 'is_array')) : [];
 }
 
-function mailing_button_html(string $label, string $url, string $align = 'center'): string {
+function mailing_button_html(string $label, string $url, string $align = 'center', bool $ghost = false): string {
     $e = static fn(string $t): string => htmlspecialchars($t, ENT_QUOTES, 'UTF-8');
+    $look = $ghost ? 'background:#ffffff;color:#6b5c47;border:1.5px solid #e8ddd0;padding:10.5px 20.5px;' : 'background:#d4732a;color:#ffffff;padding:12px 22px;';
     return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="' . $align . '" style="padding:8px 0 4px;">'
-        . '<a href="' . $e($url) . '" style="display:inline-block;background:#d4732a;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 22px;border-radius:10px;">' . $e($label) . '</a></td></tr></table>';
+        . '<a href="' . $e($url) . '" style="display:inline-block;' . $look . 'text-decoration:none;font-weight:700;font-size:14px;border-radius:10px;">' . $e($label) . '</a></td></tr></table>';
 }
 
 /**
@@ -183,7 +186,7 @@ function mailing_block_html(array $b, string $base): string {
             $cap = $b['caption'] !== '' ? '<div style="margin-top:6px;font-size:12px;color:#a89880;text-align:center;">' . $e($b['caption']) . '</div>' : '';
             return '<div style="margin:0 0 14px;">' . $img . $cap . '</div>';
         case 'button':
-            return ($b['label'] === '' || $b['url'] === '') ? '' : mailing_button_html((string)$b['label'], (string)$b['url']);
+            return ($b['label'] === '' || $b['url'] === '') ? '' : mailing_button_html((string)$b['label'], (string)$b['url'], 'center', ($b['variant'] ?? '') === 'ghost');
         case 'columns':
             $small = 'margin:0 0 10px;font-size:14px;line-height:1.55;color:#3d3428;';
             return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 10px;"><tr>'

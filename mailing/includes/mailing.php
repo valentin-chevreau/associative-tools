@@ -281,6 +281,18 @@ function mailing_unsubscribe_url(string $siteUrl, string $token): string {
     return rtrim($siteUrl, '/') . '/mailing/unsubscribe.php?t=' . $token;
 }
 
+/* ---------- Désinscription d'un créneau depuis un e-mail ---------- */
+
+/** Signature du lien « Je ne peux pas venir » (aucun stockage : dérivée d'un secret serveur). */
+function mailing_slot_cancel_sig(int $regId, int $volunteerId): string {
+    $key = hash('sha256', 'slot-cancel|' . (defined('DB_PASS') ? DB_PASS : '') . '|' . (defined('DB_NAME') ? DB_NAME : ''));
+    return substr(hash_hmac('sha256', $regId . ':' . $volunteerId, $key), 0, 32);
+}
+
+function mailing_slot_cancel_url(string $siteUrl, int $regId, int $volunteerId): string {
+    return rtrim($siteUrl, '/') . '/mailing/slot_cancel.php?r=' . $regId . '&v=' . $volunteerId . '&s=' . mailing_slot_cancel_sig($regId, $volunteerId);
+}
+
 /* ---------- Envoi ---------- */
 
 /** Fige la liste des destinataires d'une campagne due et la passe « en cours ». Renvoie leur nombre. */
