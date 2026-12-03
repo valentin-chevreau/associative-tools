@@ -6,6 +6,7 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/shared/bootstrap.php';
 require_admin();
 require_once __DIR__ . '/includes/mailing.php';
+require_once __DIR__ . '/includes/delivery.php';
 
 $pdo = mailing_pdo();
 if (!mailing_tables_ready($pdo)) mailing_redirect('index.php');
@@ -46,6 +47,33 @@ foreach ($cnt->fetchAll(PDO::FETCH_KEY_PAIR) as $k => $n) $by[$k] = (int)$n;
 $total = (int)$c['recipients_total'];
 $done = $by['sent'] + $by['failed'];
 $nExcluded = count(mailing_campaign_exclusions($pdo, $id));
+$deliv = mailing_delivery_ready($pdo);
+$dv = ['delivered' => 0, 'deferred' => 0, 'bounced' => 0, 'unknown' => 0];
+$domains = [];
+$rows = [];
+$rFilter = (string)($_GET['r'] ?? '');
+if (!in_array($rFilter, ['delivered', 'deferred', 'bounced', 'unknown'], true)) $rFilter = '';
+if ($deliv) {
+    $q = $pdo->prepare("SELECT delivery_status, status, COUNT(*) FROM mailing_recipients WHERE campaign_id = ? AND status <> 'pending' GROUP BY delivery_status, status");
+    $q->execute([$id]);
+    foreach ($q->fetchAll(PDO::FETCH_NUM) as [$d, $s, $n]) {
+        if ($d !== null && isset($dv[$d])) $dv[$d] += (int)$n;
+        elseif ($s === 'sent') $dv['unknown'] += (int)$n;
+        else $dv['bounced'] += (int)$n;   // refus constaté à l'envoi (adresse invalide, désinscrit…)
+    }
+    $q = $pdo->prepare("SELECT LOWER(SUBSTRING_INDEX(email, '@', -1)) dom, COUNT(*) n,
+            SUM(delivery_status = 'delivered') ok, SUM(delivery_status = 'deferred') wait,
+            SUM(delivery_status = 'bounced' OR status = 'failed') ko, SUM(status = 'sent' AND delivery_status IS NULL) unk
+        FROM mailing_recipients WHERE campaign_id = ? AND status <> 'pending' GROUP BY dom ORDER BY n DESC, dom LIMIT 12");
+    $q->execute([$id]);
+    $domains = $q->fetchAll(PDO::FETCH_ASSOC);
+    if ($rFilter !== '') {
+        $cond = $rFilter === 'unknown' ? "status = 'sent' AND delivery_status IS NULL" : ($rFilter === 'bounced' ? "(delivery_status = 'bounced' OR status = 'failed')" : "delivery_status = '$rFilter'");
+        $q = $pdo->prepare("SELECT email, status, delivery_status, delivery_detail, error, delivery_at FROM mailing_recipients WHERE campaign_id = ? AND $cond ORDER BY email LIMIT 300");
+        $q->execute([$id]);
+        $rows = $q->fetchAll(PDO::FETCH_ASSOC);
+    }
+}
 $failures = $pdo->prepare("SELECT email, error FROM mailing_recipients WHERE campaign_id = ? AND status = 'failed' ORDER BY id LIMIT 100");
 $failures->execute([$id]);
 $failures = $failures->fetchAll(PDO::FETCH_ASSOC);
@@ -72,7 +100,11 @@ mailing_page_start((string)$c['subject'], 'mailing-history', 'Détail');
           <div class="ml-bar"><i style="width:<?= (int)round($done / $total * 100) ?>%"></i></div>
           <p style="margin:8px 0 0;font-size:13px;"><b><?= $by['sent'] ?></b> envoyés sur <?= $total ?><?= $by['failed'] ? ' · <b>' . $by['failed'] . '</b> en échec' : '' ?><?= $by['pending'] ? ' · ' . $by['pending'] . ' en attente' : '' ?></p>
           <?php if ($nExcluded): ?><p class="ml-muted"><?= $nExcluded ?> personne<?= $nExcluded > 1 ? 's' : '' ?> décochée<?= $nExcluded > 1 ? 's' : '' ?> pour cet envoi.</p><?php endif; ?>
-          <p class="ml-muted">« Envoyé » signifie remis au serveur de messagerie. Les rebonds (boîte pleine, adresse inconnue) ne sont pas suivis.</p>
+          <?php if ($deliv): ?>
+          <p class="ml-muted">« Envoyé » = remis à notre serveur de messagerie. La remise réelle (acceptée ou refusée par le serveur du destinataire) est détaillée ci-dessous ; elle n'indique pas si le message est arrivé en courrier indésirable.</p>
+          <?php else: ?>
+          <p class="ml-muted">« Envoyé » signifie remis au serveur de messagerie. Pour suivre la remise réelle, exécutez la migration 006 du Mailing.</p>
+          <?php endif; ?>
         <?php else: ?>
           <p class="ml-muted" style="margin:0;">La liste des destinataires est figée au moment du départ.</p>
         <?php endif; ?>
@@ -88,7 +120,37 @@ mailing_page_start((string)$c['subject'], 'mailing-history', 'Détail');
         </form>
       </div>
     </div>
-    <?php if ($failures): ?>
+    <?php if ($deliv && $total > 0 && ($by['sent'] || $by['failed'])): $dlabels = mailing_delivery_labels(); ?>
+    <div class="tu-card" style="margin-bottom:20px;" id="remise">
+      <div class="ml-card-h"><b>Remise réelle</b><p>Réponse du serveur de chaque destinataire, relevée dans le journal de la messagerie.</p></div>
+      <div class="ml-card-b">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+          <?php foreach ([['delivered', 'Remis', 'green'], ['deferred', 'En attente', 'amber'], ['bounced', 'Refusés', 'red'], ['unknown', 'Pas encore vérifiés', 'sand']] as [$k, $l, $t]): ?>
+            <a href="?id=<?= $id ?>&r=<?= $k ?>#remise" class="ml-pill ml-pill-<?= $t ?>" style="text-decoration:none;<?= $rFilter === $k ? 'outline:2px solid currentColor;' : '' ?>"><?= $dv[$k] ?> <?= $l ?></a>
+          <?php endforeach; ?>
+          <?php if ($rFilter !== ''): ?><a href="?id=<?= $id ?>#remise" class="ml-muted" style="align-self:center;font-size:12px;">Voir le résumé</a><?php endif; ?>
+        </div>
+        <?php if ($rFilter === '' && $domains): ?>
+        <table class="tu-tbl" style="margin-top:8px;"><thead><tr><th>Messagerie</th><th>Envoyés</th><th>Remis</th><th>En attente</th><th>Refusés</th><th>À vérifier</th></tr></thead><tbody>
+          <?php foreach ($domains as $d): ?>
+            <tr><td><?= $h($d['dom']) ?></td><td><?= (int)$d['n'] ?></td><td><?= (int)$d['ok'] ?></td><td><?= (int)$d['wait'] ?: '' ?></td><td><?= (int)$d['ko'] ?: '' ?></td><td class="ml-muted"><?= (int)$d['unk'] ?: '' ?></td></tr>
+          <?php endforeach; ?>
+        </tbody></table>
+        <?php elseif ($rFilter !== ''): ?>
+          <?php if (!$rows): ?><p class="ml-muted">Aucun destinataire dans cette catégorie.</p><?php else: ?>
+          <table class="tu-tbl" style="margin-top:8px;"><tbody>
+            <?php foreach ($rows as $r): [$lab, $tone] = $dlabels[(string)$r['delivery_status']] ?? ($r['status'] === 'failed' ? ['Refusé', 'red'] : ['Pas encore vérifié', 'sand']); ?>
+              <tr><td><?= $h($r['email']) ?></td><td><span class="ml-pill ml-pill-<?= $h($tone) ?>"><?= $h($lab) ?></span></td>
+                  <td class="ml-muted"><?= $h((string)($r['delivery_detail'] ?: $r['error'] ?: '')) ?></td></tr>
+            <?php endforeach; ?>
+          </tbody></table>
+          <?php endif; ?>
+        <?php endif; ?>
+        <?php if ($dv['unknown'] > 0): ?><p class="ml-muted" style="margin-top:10px;">« Pas encore vérifiés » : le suivi se met à jour chaque minute ; si ce nombre ne baisse pas, consultez la page « File d'envoi ».</p><?php endif; ?>
+      </div>
+    </div>
+    <?php endif; ?>
+    <?php if ($failures && !$deliv): ?>
     <div class="tu-card">
       <div class="ml-card-h"><b>Échecs</b><p>Adresses pour lesquelles le serveur de messagerie a refusé le message<?= $by['failed'] > 100 ? ' (100 premières)' : '' ?>. Corrigez-les dans la fiche concernée.</p></div>
       <table class="tu-tbl"><tbody>

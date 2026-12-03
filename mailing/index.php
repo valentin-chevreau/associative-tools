@@ -57,6 +57,6 @@ mailing_page_start('Historique des envois', 'mailing-history', 'Historique',
 <?php endif; ?>
 </tbody></table>
 </div>
-<p class="ml-muted">Aucun suivi d'ouverture n'est effectué : seuls le nombre de messages remis au serveur de messagerie et les échecs sont conservés.</p>
+<p class="ml-muted">Aucun suivi d'ouverture n'est effectué. Le détail d'une newsletter indique, pour chaque destinataire, si le serveur de sa messagerie a accepté, différé ou refusé le message.</p>
 <?php endif; ?>
 <?php mailing_page_end();

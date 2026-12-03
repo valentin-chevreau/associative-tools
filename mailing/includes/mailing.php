@@ -233,6 +233,9 @@ function mailing_send_batch(PDO $pdo, int $limit = MAILING_BATCH_SIZE): array {
         ORDER BY r.id LIMIT " . max(1, $limit));
     $st->execute();
     $suppressed = mailing_suppressed($pdo);
+    require_once __DIR__ . '/delivery.php';
+    $track  = mailing_delivery_ready($pdo);
+    $setMid = $track ? $pdo->prepare("UPDATE mailing_recipients SET message_id = ?, delivery_status = NULL, delivery_detail = NULL, delivery_at = NULL WHERE id = ?") : null;
     $ok  = $pdo->prepare("UPDATE mailing_recipients SET status = 'sent', attempts = attempts + 1, sent_at = NOW(), error = NULL WHERE id = ?");
     $ko  = $pdo->prepare("UPDATE mailing_recipients SET status = IF(attempts + 1 >= ?, 'failed', 'pending'), attempts = attempts + 1, error = ? WHERE id = ?");
 
@@ -244,13 +247,15 @@ function mailing_send_batch(PDO $pdo, int $limit = MAILING_BATCH_SIZE): array {
             continue;
         }
         $url = mailing_unsubscribe_url((string)$r['site_url'], (string)$r['token']);
+        $mid = suite_mail_new_message_id('mailing');   // retrouvé dans le journal Postfix : suivi de remise
         $err = suite_mail_send(
             (string)$r['email'], (string)$r['subject'],
             mailing_render_text($r, $url), mailing_render_html($r, $url, (string)$r['site_url']), [], 'mailing',
-            ['List-Unsubscribe' => '<' . $url . '>', 'List-Unsubscribe-Post' => 'List-Unsubscribe=One-Click', 'Precedence' => 'bulk']
+            ['List-Unsubscribe' => '<' . $url . '>', 'List-Unsubscribe-Post' => 'List-Unsubscribe=One-Click', 'Precedence' => 'bulk', 'Message-ID' => $mid]
         );
         if ($err === null) {
             $ok->execute([$r['id']]);
+            if ($track) $setMid->execute([$mid, $r['id']]);
             $sent++;
         } else {
             $ko->execute([MAILING_MAX_ATTEMPTS, mb_substr($err, 0, 255), $r['id']]);

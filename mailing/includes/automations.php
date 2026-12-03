@@ -354,6 +354,9 @@ function mailing_auto_run(PDO $pdo, int $limit): array {
         ON DUPLICATE KEY UPDATE email = VALUES(email), token = VALUES(token), status = VALUES(status),
             attempts = attempts + 1, error = VALUES(error), sent_at = VALUES(sent_at)");
     $defs = mailing_trigger_defs();
+    require_once __DIR__ . '/delivery.php';
+    $track  = mailing_delivery_ready($pdo);
+    $setMid = $track ? $pdo->prepare("UPDATE mailing_auto_log SET message_id = ?, delivery_status = NULL, delivery_detail = NULL, delivery_at = NULL WHERE type = ? AND ref = ?") : null;
 
     foreach (mailing_rules_list($pdo) as $rule) {
         if ($limit <= 0) break;
@@ -370,11 +373,13 @@ function mailing_auto_run(PDO $pdo, int $limit): array {
             $token = bin2hex(random_bytes(16));
             $m = mailing_auto_build($rule['subject'], $rule['blocks'], $item['vars'], $rule['site_url'], $token);
             $url = mailing_unsubscribe_url($rule['site_url'], $token);
+            $mid = suite_mail_new_message_id($def['channel']);   // retrouvé dans le journal Postfix : suivi de remise
             $err = suite_mail_send($email, $m['subject'], $m['text'], $m['html'], [], $def['channel'],
-                ['List-Unsubscribe' => '<' . $url . '>', 'List-Unsubscribe-Post' => 'List-Unsubscribe=One-Click']);
+                ['List-Unsubscribe' => '<' . $url . '>', 'List-Unsubscribe-Post' => 'List-Unsubscribe=One-Click', 'Message-ID' => $mid]);
             $limit--;
             if ($err === null) {
                 $log->execute([$type, $item['ref'], $email, $token, 'sent', 1, null, 'sent']);
+                if ($track) $setMid->execute([$mid, $type, $item['ref']]);
                 $res['sent']++;
             } else {
                 $prev = $pdo->prepare("SELECT attempts FROM mailing_auto_log WHERE type = ? AND ref = ?");

@@ -62,6 +62,18 @@ if (!function_exists('suite_mail_config')) {
     }
 }
 
+if (!function_exists('suite_mail_new_message_id')) {
+    /**
+     * Identifiant de message (Message-ID) à passer à suite_mail_send() via $extraHeaders['Message-ID'].
+     * Il se retrouve dans le journal du serveur de messagerie : c'est ce qui permet de suivre la remise d'un message.
+     */
+    function suite_mail_new_message_id(string $channel = ''): string {
+        $from = suite_mail_config($channel)['from'];
+        $domain = substr(strrchr($from, '@') ?: '@localhost', 1);
+        return '<' . bin2hex(random_bytes(12)) . '@' . $domain . '>';
+    }
+}
+
 if (!function_exists('suite_mail_ready')) {
     /** true si une adresse d'expédition est déterminée (sans cela, aucun envoi n'est tenté). */
     function suite_mail_ready(string $channel = ''): bool {
@@ -91,6 +103,14 @@ if (!function_exists('suite_mail_send')) {
         if (!filter_var($to, FILTER_VALIDATE_EMAIL)) return "Adresse destinataire invalide.";
         if (!filter_var($cfg['from'], FILTER_VALIDATE_EMAIL)) return "MAIL_FROM n'est pas une adresse valide.";
 
+        // Message-ID imposé par l'appelant (suivi de remise) ; à défaut, on en fabrique un.
+        $messageId = '';
+        foreach ($extraHeaders as $name => $value) {
+            if (strcasecmp((string)$name, 'Message-ID') === 0) {
+                if (preg_match('/^<[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+>$/', trim((string)$value))) $messageId = trim((string)$value);
+                unset($extraHeaders[$name]);
+            }
+        }
         $from    = suite_mail_header_safe($cfg['from']);
         $fromHdr = suite_mail_encode_header($cfg['from_name']) . ' <' . $from . '>';
         $headers = [
@@ -98,7 +118,7 @@ if (!function_exists('suite_mail_send')) {
             'From: ' . $fromHdr,
             'To: ' . $to,
             'Subject: ' . suite_mail_encode_header($subject),
-            'Message-ID: <' . bin2hex(random_bytes(8)) . '@' . (substr(strrchr($from, '@') ?: '@localhost', 1)) . '>',
+            'Message-ID: ' . ($messageId !== '' ? $messageId : '<' . bin2hex(random_bytes(8)) . '@' . (substr(strrchr($from, '@') ?: '@localhost', 1)) . '>'),
             'MIME-Version: 1.0',
             'Auto-Submitted: auto-generated',
         ];

@@ -7,6 +7,7 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/shared/bootstrap.php';
 require_super_admin();
 require_once __DIR__ . '/includes/automations.php';
+require_once __DIR__ . '/includes/delivery.php';
 
 $pdo = mailing_pdo();
 $h = 'mailing_h';
@@ -21,6 +22,15 @@ try {
     $cron = $pdo->query("SELECT *, TIMESTAMPDIFF(SECOND, last_run_at, NOW()) AS age FROM mailing_cron_state WHERE name = 'send_queue'")->fetch(PDO::FETCH_ASSOC) ?: null;
 } catch (Throwable) {
     $cronTable = false;
+}
+
+$deliv = mailing_delivery_ready($pdo);
+$sync = null;
+if ($deliv && $cronTable) {
+    try {
+        $sync = $pdo->query("SELECT *, TIMESTAMPDIFF(SECOND, last_run_at, NOW()) AS age FROM mailing_cron_state WHERE name = 'sync_delivery'")->fetch(PDO::FETCH_ASSOC) ?: null;
+    } catch (Throwable) {
+    }
 }
 
 function mq_ago(int $s): string {
@@ -93,6 +103,19 @@ if ($cron && !empty($cron['last_error'])) { $cText .= ' · Erreur : ' . $cron['l
   <span style="font-size:13px;"><b>Tâche planifiée</b> · <?= $h($cText) ?></span>
 </section>
 
+<?php if ($deliv): ?>
+<?php
+if (!$sync) { $sTone = 'red'; $sTitle = 'Jamais exécuté'; $sText = "Aucun passage du suivi de remise. Ajoutez la tâche planifiée mailing/cron/sync_delivery.php (voir son en-tête)."; }
+elseif (!empty($sync['last_error'])) { $sTone = 'red'; $sTitle = 'Erreur'; $sText = (string)$sync['last_error']; }
+elseif ((int)$sync['age'] > 300) { $sTone = 'red'; $sTitle = 'À l\'arrêt ?'; $sText = 'Dernier passage ' . mq_ago((int)$sync['age']) . '.'; }
+else { $sTone = 'green'; $sTitle = 'En marche'; $sText = 'Dernier passage ' . mq_ago((int)$sync['age']) . ' · ' . (int)$sync['last_sent'] . ' mise(s) à jour'; }
+?>
+<section class="tu-card" style="padding:16px 20px;margin-bottom:18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+  <span class="ml-pill ml-pill-<?= $h($sTone) ?>"><?= $h($sTitle) ?></span>
+  <span style="font-size:13px;"><b>Suivi de remise</b> · <?= $h($sText) ?></span>
+</section>
+<?php endif; ?>
+
 <?php if (!$ready): ?>
   <div class="tu-card" style="padding:20px;">Les tables du module Mailing ne sont pas installées (Administration, Migrations).</div>
 <?php else: ?>
@@ -157,15 +180,18 @@ if ($cron && !empty($cron['last_error'])) { $cText .= ' · Erreur : ' . $cron['l
   <?php if (!$log): ?>
     <div class="ml-card-b ml-muted">Aucune entrée.</div>
   <?php else: ?>
-  <table class="tu-tbl"><thead><tr><th>Date</th><th>Message</th><th>Destinataire</th><th>Statut</th><th>Essais</th><th>Erreur</th></tr></thead><tbody>
-    <?php foreach ($log as $r): [$lab, $tone] = $statusLabel[$r['status']] ?? [$r['status'], 'sand']; ?>
+  <table class="tu-tbl"><thead><tr><th>Date</th><th>Message</th><th>Destinataire</th><th>Statut</th><?php if ($deliv): ?><th>Remise</th><?php endif; ?><th>Essais</th><th>Erreur</th></tr></thead><tbody>
+    <?php $dl = mailing_delivery_labels(); foreach ($log as $r): [$lab, $tone] = $statusLabel[$r['status']] ?? [$r['status'], 'sand']; ?>
       <tr>
         <td style="white-space:nowrap;"><?= $h(date('d/m/Y H:i', strtotime((string)($r['sent_at'] ?: $r['created_at'])))) ?></td>
         <td><?= $h($ruleNames[$r['type']] ?? ($r['type'] === 'reminder' || $r['type'] === 'welcome' ? 'Ancien message' : 'Règle supprimée')) ?></td>
         <td><?= $h($r['email']) ?></td>
         <td><span class="ml-pill ml-pill-<?= $h($tone) ?>"><?= $h($lab) ?></span></td>
+        <?php if ($deliv): [$dlab, $dtone] = $dl[(string)($r['delivery_status'] ?? '')] ?? [$r['status'] === 'sent' ? 'À vérifier' : '', 'sand']; ?>
+        <td><?php if ($dlab !== ''): ?><span class="ml-pill ml-pill-<?= $h($dtone) ?>"><?= $h($dlab) ?></span><?php endif; ?></td>
+        <?php endif; ?>
         <td><?= (int)$r['attempts'] ?></td>
-        <td class="ml-muted"><?= $h($r['error'] ?? '') ?></td>
+        <td class="ml-muted"><?= $h((string)(($r['error'] ?? '') !== '' ? $r['error'] : ($r['delivery_detail'] ?? ''))) ?></td>
       </tr>
     <?php endforeach; ?>
   </tbody></table>
