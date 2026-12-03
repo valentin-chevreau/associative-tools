@@ -80,7 +80,7 @@ if ($autoReady) {
 $statusLabel = ['sent' => ['Envoyé', 'green'], 'retry' => ['Nouvel essai', 'amber'], 'failed' => ['Échec', 'red'], 'skipped' => ['Ignoré', 'sand']];
 
 mailing_page_start("File d'envoi", 'mailing-queue', "File d'envoi",
-    '<a href="queue.php" class="tu-btn tu-btn-s tu-btn-sm">Actualiser</a>');
+    '<a href="queue.php" class="tu-btn tu-btn-s tu-btn-sm" data-ico="refresh">Actualiser</a>');
 ?>
 <div class="tu-ph"><div>
   <div class="tu-ph-title">File d'envoi</div>

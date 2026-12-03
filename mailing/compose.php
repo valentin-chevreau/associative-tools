@@ -198,11 +198,10 @@ mailing_page_start('Nouvelle newsletter', 'mailing-compose', 'Nouvelle newslette
   </div>
 
   <div class="tu-card" style="margin-bottom:20px;">
-    <div class="ml-card-h"><b>3 · Contenu</b><p>Cliquez sur un bloc pour le régler, sur le « + » pour en ajouter un. L'aperçu est le message tel qu'il sera envoyé.</p></div>
+    <div class="ml-card-h"><b>3 · Contenu</b><p>Touchez un bloc pour l'écrire directement dedans, le « + » pour en ajouter un. Les blocs non sélectionnés s'affichent tels qu'ils seront envoyés.</p></div>
     <div class="ml-card-b">
       <div class="mle">
         <div class="mle-canvas" id="mlCanvas"></div>
-        <aside class="mle-panel" id="mlPanel"></aside>
       </div>
     </div>
   </div>
@@ -212,9 +211,9 @@ mailing_page_start('Nouvelle newsletter', 'mailing-compose', 'Nouvelle newslette
     <div class="ml-card-b">
       <div class="ml-field"><label class="ml-lbl" for="scheduled_at">Planifier (laisser vide pour envoyer maintenant)</label><input type="datetime-local" class="tu-input" id="scheduled_at" name="scheduled_at" style="max-width:260px;"></div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;">
-        <button name="action" value="save" class="tu-btn tu-btn-s">Enregistrer le brouillon</button>
-        <button name="action" value="test" class="tu-btn tu-btn-s">M'envoyer un test</button>
-        <button name="action" value="send" class="tu-btn tu-btn-p" id="mlSendBtn" data-confirm="Envoyer cette newsletter ?" data-confirm-title="Envoyer la newsletter" data-confirm-label="Envoyer" data-confirm-tone="default" data-confirm-icon="mail" <?= $mailOk ? '' : 'disabled' ?>>Envoyer / planifier</button>
+        <button name="action" value="save" class="tu-btn tu-btn-s" data-ico="file">Enregistrer le brouillon</button>
+        <button name="action" value="test" class="tu-btn tu-btn-s" data-ico="mail">M'envoyer un test</button>
+        <button name="action" value="send" class="tu-btn tu-btn-p" data-ico="send" id="mlSendBtn" data-confirm="Envoyer cette newsletter ?" data-confirm-title="Envoyer la newsletter" data-confirm-label="Envoyer" data-confirm-tone="default" data-confirm-icon="mail" <?= $mailOk ? '' : 'disabled' ?>>Envoyer / planifier</button>
       </div>
     </div>
   </div>

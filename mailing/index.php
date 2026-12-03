@@ -21,7 +21,7 @@ if ($ready) {
 $audiences = mailing_audiences();
 
 mailing_page_start('Historique des envois', 'mailing-history', 'Historique',
-    '<a href="compose.php" class="tu-btn tu-btn-p tu-btn-sm">Nouvelle newsletter</a>');
+    '<a href="compose.php" class="tu-btn tu-btn-p tu-btn-sm" data-ico="plus">Nouvelle newsletter</a>');
 ?>
 <div class="tu-ph"><div>
   <div class="tu-ph-title">Historique des envois</div>

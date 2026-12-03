@@ -50,7 +50,7 @@ $groupLabels = $ready ? mailing_group_labels($pdo) : [];
 $defs = mailing_trigger_defs();
 
 mailing_page_start('Messages automatiques', 'mailing-auto', 'Automatiques',
-    $ready ? '<a href="automation.php?new=1" class="tu-btn tu-btn-p tu-btn-sm">Nouvelle règle</a>' : '');
+    $ready ? '<a href="automation.php?new=1" class="tu-btn tu-btn-p tu-btn-sm" data-ico="plus">Nouvelle règle</a>' : '');
 ?>
 <div class="tu-ph"><div>
   <div class="tu-ph-title">Messages automatiques</div>
@@ -68,7 +68,7 @@ mailing_page_start('Messages automatiques', 'mailing-auto', 'Automatiques',
     <div class="tu-card" style="padding:28px;text-align:center;margin-bottom:22px;">
       <div style="font-weight:800;font-size:15px;margin-bottom:6px;">Aucune règle pour l'instant</div>
       <p class="ml-muted" style="margin:0 0 14px;">Créez par exemple un rappel avant chaque créneau, ou un message de remerciement le lendemain.</p>
-      <a href="automation.php?new=1" class="tu-btn tu-btn-p">Créer une règle</a>
+      <a href="automation.php?new=1" class="tu-btn tu-btn-p" data-ico="plus">Créer une règle</a>
     </div>
   <?php endif; ?>
   <div class="ml-grid" style="grid-template-columns:repeat(auto-fit,minmax(340px,1fr));margin-bottom:22px;">
@@ -94,9 +94,9 @@ mailing_page_start('Messages automatiques', 'mailing-auto', 'Automatiques',
           <?php else: ?>
             <button name="action" value="enable" class="tu-btn tu-btn-p tu-btn-sm">Activer</button>
           <?php endif; ?>
-          <a href="automation.php?id=<?= (int)$r['id'] ?>" class="tu-btn tu-btn-s tu-btn-sm">Modifier</a>
-          <button name="action" value="duplicate" class="tu-btn tu-btn-s tu-btn-sm">Dupliquer</button>
-          <button name="action" value="delete" class="tu-btn tu-btn-s tu-btn-sm" style="margin-left:auto;color:var(--tu-red-main);padding-left:10px;padding-right:10px;" title="Supprimer la règle" aria-label="Supprimer la règle"
+          <a href="automation.php?id=<?= (int)$r['id'] ?>" class="tu-btn tu-btn-s tu-btn-sm" data-ico="pencil">Modifier</a>
+          <button name="action" value="duplicate" class="tu-btn tu-btn-s tu-btn-sm" data-ico="copy">Dupliquer</button>
+          <button name="action" value="delete" class="tu-btn tu-btn-s tu-btn-sm" data-ico="trash" style="margin-left:auto;color:var(--tu-red-main);padding-left:10px;padding-right:10px;" title="Supprimer la règle" aria-label="Supprimer la règle"
                   data-confirm="Supprimer la règle « <?= $h($r['name']) ?> » ? Les messages déjà envoyés restent dans le journal."
                   data-confirm-title="Supprimer la règle" data-confirm-label="Supprimer"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block;"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
         </form>

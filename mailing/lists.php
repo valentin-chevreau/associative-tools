@@ -24,7 +24,27 @@ if ($ready && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $email = mb_strtolower(trim((string)($_POST['email'] ?? '')));
     $back = 'lists.php' . ($pk !== '' ? '?list=' . urlencode($pk) : '');
 
-    if ($action === 'add' && isset($audiences[$pk])) {
+    if ($action === 'create_list') {
+        [$newKey, $err] = mailing_custom_list_create($pdo, (string)($_POST['label'] ?? ''), (string)($_POST['description'] ?? ''), $me);
+        if ($err) { mailing_flash($err, 'err'); mailing_redirect('lists.php'); }
+        audit_log('mailing', 'create', 'list', null, (string)($_POST['label'] ?? ''), ['list' => $newKey]);
+        mailing_flash('Liste créée : ajoutez maintenant des personnes.');
+        mailing_redirect('lists.php?list=' . urlencode((string)$newKey));
+    } elseif ($action === 'update_list' && isset($audiences[$pk]['custom'])) {
+        $err = mailing_custom_list_update($pdo, $pk, (string)($_POST['label'] ?? ''), (string)($_POST['description'] ?? ''));
+        if ($err) mailing_flash($err, 'err');
+        else { audit_log('mailing', 'update', 'list', null, (string)($_POST['label'] ?? ''), ['list' => $pk]); mailing_flash('Liste mise à jour.'); }
+    } elseif ($action === 'delete_list' && isset($audiences[$pk]['custom'])) {
+        $lbl = $audiences[$pk]['label'];
+        mailing_custom_list_delete($pdo, $pk);
+        audit_log('mailing', 'delete', 'list', null, $lbl, ['list' => $pk]);
+        mailing_flash("Liste « $lbl » supprimée.");
+        mailing_redirect('lists.php');
+    } elseif ($action === 'import' && isset($audiences[$pk])) {
+        $res = mailing_import_to_list($pdo, $pk, (string)($_POST['bulk'] ?? ''), $me);
+        audit_log('mailing', 'create', 'list_member', null, $audiences[$pk]['label'], ['list' => $pk, 'import' => $res['added']]);
+        mailing_flash($res['added'] . ' personne' . ($res['added'] > 1 ? 's ajoutées' : ' ajoutée') . ($res['invalid'] ? ' · ' . $res['invalid'] . ' ligne' . ($res['invalid'] > 1 ? 's ignorées' : ' ignorée') . ' (adresse invalide)' : '') . '.', $res['added'] ? 'ok' : 'err');
+    } elseif ($action === 'add' && isset($audiences[$pk])) {
         $err = mailing_add_to_list($pdo, $pk, $email, (string)($_POST['name'] ?? ''), $me);
         if ($err) mailing_flash($err, 'err');
         else { audit_log('mailing', 'create', 'list_member', null, $audiences[$pk]['label'], ['list' => $pk]); mailing_flash("Personne ajoutée à « {$audiences[$pk]['label']} »."); }
@@ -58,6 +78,18 @@ $csrf = mailing_csrf();
 $suppressed = $pdo->query("SELECT email, source, created_at FROM mailing_suppressions ORDER BY created_at DESC")->fetchAll(PDO::FETCH_ASSOC);
 
 if ($key === ''): ?>
+  <details class="tu-card" style="margin-bottom:16px;padding:0;">
+    <summary style="cursor:pointer;padding:14px 18px;font-weight:700;list-style:none;display:flex;align-items:center;gap:8px;">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+      Nouvelle liste personnalisée
+    </summary>
+    <form method="post" class="ml-card-b" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;border-top:1px solid var(--tu-ink-100);">
+      <input type="hidden" name="csrf" value="<?= $h($csrf) ?>"><input type="hidden" name="action" value="create_list">
+      <div style="flex:1;min-width:220px;"><label class="ml-lbl">Nom de la liste</label><input type="text" name="label" class="tu-input" required maxlength="80" placeholder="Ex : Partenaires, Mairies, Presse…"></div>
+      <div style="flex:2;min-width:240px;"><label class="ml-lbl">Description (facultatif)</label><input type="text" name="description" class="tu-input" maxlength="190"></div>
+      <button type="submit" class="tu-btn tu-btn-p" data-ico="plus">Créer la liste</button>
+    </form>
+  </details>
   <div class="ml-grid" style="margin-bottom:22px;">
   <?php foreach ($audiences as $k => $a):
       $r = mailing_resolve($pdo, [$k]); $members = count(mailing_members($pdo, $k)); ?>
@@ -81,8 +113,29 @@ if ($key === ''): ?>
       <input type="hidden" name="csrf" value="<?= $h($csrf) ?>"><input type="hidden" name="action" value="add"><input type="hidden" name="list" value="<?= $h($key) ?>">
       <div><label class="ml-lbl">Adresse e-mail</label><input type="email" name="email" class="tu-input" required style="min-width:240px;"></div>
       <div><label class="ml-lbl">Nom (facultatif)</label><input type="text" name="name" class="tu-input" maxlength="190" style="min-width:200px;"></div>
-      <button type="submit" class="tu-btn tu-btn-p">Ajouter à la liste</button>
+      <button type="submit" class="tu-btn tu-btn-p" data-ico="plus">Ajouter à la liste</button>
     </form>
+    <details class="ml-card-b" style="border-bottom:1px solid var(--tu-ink-100);">
+      <summary style="cursor:pointer;font-weight:700;font-size:13px;">Ajouter plusieurs personnes d'un coup</summary>
+      <form method="post" style="margin-top:10px;">
+        <input type="hidden" name="csrf" value="<?= $h($csrf) ?>"><input type="hidden" name="action" value="import"><input type="hidden" name="list" value="<?= $h($key) ?>">
+        <textarea name="bulk" class="tu-input" rows="6" required placeholder="Une personne par ligne :&#10;Marie Dupont &lt;marie@exemple.fr&gt;&#10;paul@exemple.fr ; Paul Martin&#10;contact@exemple.fr"></textarea>
+        <div class="ml-muted" style="margin:6px 0 10px;">Collez depuis un tableur ou un carnet d'adresses. Les adresses invalides sont ignorées, les doublons mis à jour.</div>
+        <button type="submit" class="tu-btn tu-btn-p tu-btn-sm" data-ico="download">Importer</button>
+      </form>
+    </details>
+    <?php if (!empty($a['custom'])): ?>
+    <details class="ml-card-b" style="border-bottom:1px solid var(--tu-ink-100);">
+      <summary style="cursor:pointer;font-weight:700;font-size:13px;">Renommer ou supprimer cette liste</summary>
+      <form method="post" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-top:10px;">
+        <input type="hidden" name="csrf" value="<?= $h($csrf) ?>"><input type="hidden" name="list" value="<?= $h($key) ?>">
+        <div style="flex:1;min-width:200px;"><label class="ml-lbl">Nom</label><input type="text" name="label" class="tu-input" required maxlength="80" value="<?= $h($a['label']) ?>"></div>
+        <div style="flex:2;min-width:220px;"><label class="ml-lbl">Description</label><input type="text" name="description" class="tu-input" maxlength="190" value="<?= $h($a['desc'] === 'Liste personnalisée.' ? '' : $a['desc']) ?>"></div>
+        <button name="action" value="update_list" class="tu-btn tu-btn-s" data-ico="check">Enregistrer</button>
+        <button name="action" value="delete_list" class="tu-btn tu-btn-d" data-ico="trash" data-confirm="Supprimer cette liste et toutes les personnes qu'elle contient ? Les newsletters déjà envoyées ne sont pas modifiées.">Supprimer la liste</button>
+      </form>
+    </details>
+    <?php endif; ?>
     <div style="overflow-x:auto;">
     <table class="tu-tbl"><thead><tr><th>Nom</th><th>E-mail</th><th>Origine</th><th>Newsletter</th><th></th></tr></thead><tbody>
     <?php foreach ($members as $m): ?>

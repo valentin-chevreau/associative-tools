@@ -130,18 +130,18 @@ mailing_page_start((string)$c['subject'], 'mailing-history', 'Détail');
         <form method="post" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">
           <input type="hidden" name="csrf" value="<?= $h($csrf) ?>"><input type="hidden" name="id" value="<?= $id ?>">
           <?php if (in_array($c['status'], ['queued', 'sending'], true)): ?>
-            <button name="action" value="cancel" class="tu-btn tu-btn-s" data-confirm="Annuler cet envoi ? Les messages restants ne partiront pas.">Annuler l'envoi</button>
+            <button name="action" value="cancel" class="tu-btn tu-btn-s" data-ico="x" data-confirm="Annuler cet envoi ? Les messages restants ne partiront pas.">Annuler l'envoi</button>
           <?php endif; ?>
-          <button name="action" value="duplicate" class="tu-btn tu-btn-s">Dupliquer en brouillon</button>
+          <button name="action" value="duplicate" class="tu-btn tu-btn-s" data-ico="copy">Dupliquer en brouillon</button>
           <?php if ($c['status'] === 'cancelled'): ?>
-            <button name="action" value="delete" class="tu-btn tu-btn-s" data-confirm="Supprimer définitivement cette newsletter ?">Supprimer</button>
+            <button name="action" value="delete" class="tu-btn tu-btn-s" data-ico="trash" data-confirm="Supprimer définitivement cette newsletter ?">Supprimer</button>
           <?php endif; ?>
         </form>
         <?php if (in_array($c['status'], ['sent', 'sending'], true)): ?>
         <form method="post" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px;">
           <input type="hidden" name="csrf" value="<?= $h($csrf) ?>"><input type="hidden" name="id" value="<?= $id ?>">
           <input type="email" name="email" required maxlength="190" placeholder="Renvoyer ce message à une adresse…" class="tu-input" style="flex:1;min-width:220px;" autocomplete="off">
-          <button name="action" value="resend" class="tu-btn tu-btn-s" data-confirm="Envoyer ce message à cette adresse ?">Renvoyer</button>
+          <button name="action" value="resend" data-ico="refresh" class="tu-btn tu-btn-s" data-confirm="Envoyer ce message à cette adresse ?">Renvoyer</button>
         </form>
         <?php endif; ?>
       </div>
@@ -168,12 +168,12 @@ mailing_page_start((string)$c['subject'], 'mailing-history', 'Détail');
             <?php foreach ($rows as $r): [$lab, $tone] = $dlabels[(string)$r['delivery_status']] ?? ($r['status'] === 'failed' ? ['Refusé', 'red'] : ['Pas encore vérifié', 'sand']); ?>
               <tr><td><?= $h($r['email']) ?></td><td><span class="ml-pill ml-pill-<?= $h($tone) ?>"><?= $h($lab) ?></span></td>
                   <td class="ml-muted"><?= $h((string)($r['delivery_detail'] ?: $r['error'] ?: '')) ?></td>
-                  <td style="text-align:right;"><form method="post" style="margin:0;"><input type="hidden" name="csrf" value="<?= $h($csrf) ?>"><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="email" value="<?= $h($r['email']) ?>"><button name="action" value="resend" class="tu-btn tu-btn-s" data-confirm="Renvoyer ce message à <?= $h($r['email']) ?> ?">Renvoyer</button></form></td></tr>
+                  <td style="text-align:right;"><form method="post" style="margin:0;"><input type="hidden" name="csrf" value="<?= $h($csrf) ?>"><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="email" value="<?= $h($r['email']) ?>"><button name="action" value="resend" data-ico="refresh" class="tu-btn tu-btn-s" data-confirm="Renvoyer ce message à <?= $h($r['email']) ?> ?">Renvoyer</button></form></td></tr>
             <?php endforeach; ?>
           </tbody></table>
           <?php if ($rFilter === 'bounced'): ?>
           <form method="post" style="margin-top:12px;"><input type="hidden" name="csrf" value="<?= $h($csrf) ?>"><input type="hidden" name="id" value="<?= $id ?>">
-            <button name="action" value="resend_failed" class="tu-btn tu-btn-s" data-confirm="Renvoyer le message à tous les refusés (50 maximum) ?">Renvoyer à tous les refusés</button></form>
+            <button name="action" value="resend_failed" data-ico="refresh" class="tu-btn tu-btn-s" data-confirm="Renvoyer le message à tous les refusés (50 maximum) ?">Renvoyer à tous les refusés</button></form>
           <?php endif; ?>
           <?php endif; ?>
         <?php endif; ?>

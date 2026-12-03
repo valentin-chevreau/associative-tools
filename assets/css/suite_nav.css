@@ -317,6 +317,8 @@ body.tu-v2 *, body.tu-v2 *::before, body.tu-v2 *::after {
   border: none; text-decoration: none;
   white-space: nowrap; line-height: 1;
 }
+.tu-btn .tu-ico { flex-shrink: 0; margin: 0 -1px; }
+.tu-btn-xs .tu-ico, .tu-btn-sm .tu-ico { width: 13px; height: 13px; }
 .tu-btn-p {
   background: var(--tu-amber-500); color: white;
   box-shadow: 0 2px 6px rgba(212,115,42,.3);

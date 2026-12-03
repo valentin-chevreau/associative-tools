@@ -19,8 +19,8 @@ const MAILING_BATCH_SIZE = 20;
 /** Nombre maximal de tentatives d'envoi par destinataire. */
 const MAILING_MAX_ATTEMPTS = 3;
 
-/** @return array<string,array{label:string,desc:string,source:string}> */
-function mailing_audiences(): array {
+/** Listes calculées depuis les données de la suite. @return array<string,array{label:string,desc:string,source:string}> */
+function mailing_builtin_audiences(): array {
     return [
         'benevoles' => ['label' => 'Bénévoles du planning', 'desc' => 'Utilisateurs actifs du planning ayant une adresse e-mail.', 'source' => 'Planning'],
         'adherents' => ['label' => 'Adhérents à jour',      'desc' => 'Adhérents dont la cotisation de l\'année en cours est validée.', 'source' => 'Adhésions'],
@@ -28,6 +28,95 @@ function mailing_audiences(): array {
         'contacts'  => ['label' => 'Contacts externes',     'desc' => 'Fiches actives de Prospection ayant une adresse e-mail.', 'source' => 'Prospection'],
         'manuel'    => ['label' => 'Ajouts manuels',        'desc' => 'Personnes saisies à la main, qui ne figurent dans aucune autre liste.', 'source' => 'Saisie ici'],
     ];
+}
+
+/**
+ * Listes personnalisées créées par les admins (clé « list_<id> »). Vide tant que la migration 007 n'est pas passée.
+ * @return array<string,array{label:string,desc:string,source:string,custom:true,id:int}>
+ */
+function mailing_custom_audiences(bool $refresh = false): array {
+    static $cache = null;
+    if ($cache !== null && !$refresh) return $cache;
+    $cache = [];
+    try {
+        $pdo = _bootstrap_get_pdo();
+        if ($pdo instanceof PDO) {
+            foreach ($pdo->query("SELECT id, label, description FROM mailing_custom_lists ORDER BY label, id")->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                $cache['list_' . (int)$r['id']] = ['label' => (string)$r['label'], 'desc' => (string)$r['description'] !== '' ? (string)$r['description'] : 'Liste personnalisée.', 'source' => 'Liste perso', 'custom' => true, 'id' => (int)$r['id']];
+            }
+        }
+    } catch (Throwable) {
+        // migration 007 pas encore exécutée : seules les listes de base existent
+    }
+    return $cache;
+}
+
+/** @return array<string,array{label:string,desc:string,source:string}> */
+function mailing_audiences(): array {
+    return mailing_builtin_audiences() + mailing_custom_audiences();
+}
+
+/** Crée une liste personnalisée. Renvoie sa clé, ou un message d'erreur en second élément. @return array{0:?string,1:?string} */
+function mailing_custom_list_create(PDO $pdo, string $label, string $desc, ?int $by): array {
+    $label = trim(preg_replace('/\s+/u', ' ', $label) ?? '');
+    if ($label === '') return [null, 'Donnez un nom à la liste.'];
+    if (mb_strlen($label) > 80) return [null, 'Nom trop long (80 caractères maximum).'];
+    foreach (mailing_audiences() as $a) {
+        if (mb_strtolower($a['label']) === mb_strtolower($label)) return [null, 'Une liste porte déjà ce nom.'];
+    }
+    try {
+        $pdo->prepare("INSERT INTO mailing_custom_lists (label, description, created_by) VALUES (?, ?, ?)")->execute([$label, mb_substr(trim($desc), 0, 190), $by]);
+    } catch (Throwable) {
+        return [null, "Exécutez d'abord la migration « mailing / 007_mailing_custom_lists.sql » (Admin → Migrations SQL)."];
+    }
+    $id = (int)$pdo->lastInsertId();
+    mailing_custom_audiences(true);
+    return ['list_' . $id, null];
+}
+
+function mailing_custom_list_update(PDO $pdo, string $key, string $label, string $desc): ?string {
+    $a = mailing_custom_audiences()[$key] ?? null;
+    if (!$a) return 'Liste introuvable.';
+    $label = trim(preg_replace('/\s+/u', ' ', $label) ?? '');
+    if ($label === '' || mb_strlen($label) > 80) return 'Nom invalide (1 à 80 caractères).';
+    foreach (mailing_audiences() as $k => $o) {
+        if ($k !== $key && mb_strtolower($o['label']) === mb_strtolower($label)) return 'Une liste porte déjà ce nom.';
+    }
+    $pdo->prepare("UPDATE mailing_custom_lists SET label = ?, description = ? WHERE id = ?")->execute([$label, mb_substr(trim($desc), 0, 190), $a['id']]);
+    mailing_custom_audiences(true);
+    return null;
+}
+
+/** Supprime une liste personnalisée et ses membres. Les newsletters déjà lancées gardent leurs destinataires. */
+function mailing_custom_list_delete(PDO $pdo, string $key): bool {
+    $a = mailing_custom_audiences()[$key] ?? null;
+    if (!$a) return false;
+    $pdo->prepare("DELETE FROM mailing_manual_contacts WHERE list_key = ?")->execute([$key]);
+    $pdo->prepare("DELETE FROM mailing_exclusions WHERE list_key = ?")->execute([$key]);
+    $pdo->prepare("DELETE FROM mailing_custom_lists WHERE id = ?")->execute([$a['id']]);
+    mailing_custom_audiences(true);
+    return true;
+}
+
+/**
+ * Ajoute plusieurs personnes d'un coup à partir d'un texte collé : une personne par ligne, au format
+ * « prenom nom <mail@x.fr> », « mail@x.fr ; Nom » ou simple adresse (virgules et points-virgules acceptés).
+ * @return array{added:int,invalid:int}
+ */
+function mailing_import_to_list(PDO $pdo, string $key, string $text, ?int $by): array {
+    $added = $invalid = 0;
+    foreach (array_slice(preg_split('/\R/u', $text) ?: [], 0, 2000) as $line) {
+        $line = trim($line);
+        if ($line === '') continue;
+        if (!preg_match_all('/[^\s<>;,"\']+@[^\s<>;,"\']+/u', $line, $m) || !$m[0]) { $invalid++; continue; }
+        $name = trim(preg_replace('/[<>;,"\']+/u', ' ', str_replace($m[0], ' ', $line)) ?? '');
+        $name = trim(preg_replace('/\s+/u', ' ', $name) ?? '');
+        foreach ($m[0] as $addr) {
+            if (mailing_add_to_list($pdo, $key, $addr, count($m[0]) === 1 ? $name : '', $by) === null) $added++;
+            else $invalid++;
+        }
+    }
+    return ['added' => $added, 'invalid' => $invalid];
 }
 
 /**
