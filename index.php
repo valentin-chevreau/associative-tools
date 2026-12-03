@@ -117,6 +117,8 @@ $hasAny  = $convoi || $events !== null || $caisse || $todo;
         <?php endif; ?>
         <div class="dh-actions">
           <a href="<?= h($base) ?>/logistique/convoys/view.php?id=<?= (int)$convoi['id'] ?>" class="tu-btn tu-btn-p">Ouvrir le convoi</a>
+          <a href="<?= h($base) ?>/logistique/convoys/customs.php?id=<?= (int)$convoi['id'] ?>" class="tu-btn tu-btn-s">Douane</a>
+          <a href="<?= h($base) ?>/logistique/convoys/customs_bulk.php?id=<?= (int)$convoi['id'] ?>" target="_blank" rel="noopener" class="tu-btn tu-btn-s">Dossier complet (PDF)</a>
         </div>
       </section>
       <?php endif; ?>

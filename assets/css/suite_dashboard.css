@@ -17,7 +17,7 @@
 .dh-stat-v { font-family: var(--tu-font-d); font-size: 20px; font-weight: 700; }
 .dh-stat-l { font-size: 12px; color: var(--tu-ink-300); }
 .dh-neg { color: var(--tu-red-main); }
-.dh-actions { display: flex; gap: 10px; margin-top: auto; }
+.dh-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: auto; }
 .dh-ok { font-size: 13.5px; color: var(--tu-ink-500); padding: 6px 0; }
 .dh-list { display: flex; flex-direction: column; }
 .dh-slot { text-decoration: none; color: inherit; display: flex; align-items: center; gap: 12px; padding: 11px 0; border-top: 1px solid var(--tu-ink-50); }
@@ -48,4 +48,5 @@
   .dh-card { padding: 16px; }
   .dh-wide, .dh-narrow { flex: 1 1 100%; }
   .dh-title { font-size: 18px; }
+  .dh-actions .tu-btn { flex: 1 1 auto; justify-content: center; }
 }
