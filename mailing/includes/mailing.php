@@ -268,6 +268,53 @@ function mailing_send_batch(PDO $pdo, int $limit = MAILING_BATCH_SIZE): array {
     return ['sent' => $sent, 'failed' => $failed];
 }
 
+/**
+ * Renvoie le message d'une campagne déjà partie à UNE adresse (demande individuelle, ou nouvel essai après refus).
+ * Réutilise la ligne du destinataire (même lien de désinscription) ou en crée une si l'adresse n'était pas dans la liste.
+ * Renvoie null si le message est parti, sinon le motif du refus.
+ */
+function mailing_resend(PDO $pdo, int $campaignId, string $email, string $name = ''): ?string {
+    $email = mb_strtolower(trim($email));
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL) || mb_strlen($email) > 190) return 'Adresse e-mail invalide.';
+    $st = $pdo->prepare("SELECT subject, preheader, blocks, site_url, status FROM mailing_campaigns WHERE id = ?");
+    $st->execute([$campaignId]);
+    $c = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$c) return 'Newsletter introuvable.';
+    if (!in_array($c['status'], ['sent', 'sending'], true)) return "Cette newsletter n'a pas encore été envoyée.";
+    if (isset(mailing_suppressed($pdo)[$email])) return 'Cette personne s\'est désinscrite : aucun envoi.';
+
+    $st = $pdo->prepare("SELECT id, token FROM mailing_recipients WHERE campaign_id = ? AND email = ?");
+    $st->execute([$campaignId, $email]);
+    $r = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$r) {
+        $pdo->prepare("INSERT INTO mailing_recipients (campaign_id, email, name, token, status) VALUES (?, ?, ?, ?, 'pending')")
+            ->execute([$campaignId, $email, mb_substr($name, 0, 190), bin2hex(random_bytes(16))]);
+        $pdo->prepare("UPDATE mailing_campaigns SET recipients_total = recipients_total + 1 WHERE id = ?")->execute([$campaignId]);
+        $st->execute([$campaignId, $email]);
+        $r = $st->fetch(PDO::FETCH_ASSOC);
+    }
+
+    require_once __DIR__ . '/delivery.php';
+    $url = mailing_unsubscribe_url((string)$c['site_url'], (string)$r['token']);
+    $mid = suite_mail_new_message_id('mailing');
+    $row = ['subject' => $c['subject'], 'preheader' => $c['preheader'], 'blocks' => $c['blocks'], 'site_url' => $c['site_url']];
+    $err = suite_mail_send(
+        $email, (string)$c['subject'],
+        mailing_render_text($row, $url), mailing_render_html($row, $url, (string)$c['site_url']), [], 'mailing',
+        ['List-Unsubscribe' => '<' . $url . '>', 'List-Unsubscribe-Post' => 'List-Unsubscribe=One-Click', 'Precedence' => 'bulk', 'Message-ID' => $mid]
+    );
+    if ($err !== null) {
+        $pdo->prepare("UPDATE mailing_recipients SET status = 'failed', attempts = attempts + 1, error = ? WHERE id = ?")
+            ->execute([mb_substr($err, 0, 255), $r['id']]);
+        return $err;
+    }
+    $pdo->prepare("UPDATE mailing_recipients SET status = 'sent', attempts = attempts + 1, sent_at = NOW(), error = NULL WHERE id = ?")->execute([$r['id']]);
+    if (mailing_delivery_ready($pdo)) {
+        $pdo->prepare("UPDATE mailing_recipients SET message_id = ?, delivery_status = NULL, delivery_detail = NULL, delivery_at = NULL WHERE id = ?")->execute([$mid, $r['id']]);
+    }
+    return null;
+}
+
 /** Adresse et campagne liées à un jeton de désinscription (newsletter ou message automatique), ou null. */
 function mailing_token_owner(PDO $pdo, string $token): ?array {
     if (!preg_match('/^[a-f0-9]{32}$/', $token)) return null;

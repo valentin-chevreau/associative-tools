@@ -30,6 +30,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         audit_log('mailing', 'delete', 'campaign', $id, (string)$c['subject']);
         mailing_flash("Newsletter supprimée.");
         mailing_redirect('index.php');
+    } elseif ($action === 'resend' || $action === 'resend_failed') {
+        $targets = [];
+        if ($action === 'resend') {
+            $targets[] = (string)($_POST['email'] ?? '');
+        } else {
+            $q = $pdo->prepare("SELECT email FROM mailing_recipients WHERE campaign_id = ? AND (status = 'failed' OR delivery_status = 'bounced') ORDER BY id LIMIT 50");
+            $q->execute([$id]);
+            $targets = $q->fetchAll(PDO::FETCH_COLUMN);
+        }
+        $okN = 0; $errs = [];
+        foreach ($targets as $em) {
+            $e = mailing_resend($pdo, $id, (string)$em);
+            if ($e === null) { $okN++; audit_log('mailing', 'update', 'campaign', $id, (string)$c['subject'], ['resend' => mb_strtolower(trim((string)$em))]); }
+            else $errs[] = $em . ' : ' . $e;
+        }
+        if ($errs) mailing_flash(($okN ? $okN . ' renvoyé(s). ' : '') . 'Échec : ' . implode(' ; ', array_slice($errs, 0, 3)), 'err');
+        elseif ($okN) mailing_flash($okN > 1 ? "$okN messages renvoyés." : 'Message renvoyé à ' . $targets[0] . '.');
+        else mailing_flash('Aucun destinataire à renvoyer.', 'err');
+        mailing_redirect('campaign.php?id=' . $id . '#remise');
     } elseif ($action === 'duplicate') {
         $pdo->prepare("INSERT INTO mailing_campaigns (subject, preheader, blocks, audiences, created_by)
             SELECT CONCAT(LEFT(subject, 180), ' (copie)'), preheader, blocks, audiences, ? FROM mailing_campaigns WHERE id = ?")
@@ -64,7 +83,7 @@ if ($deliv) {
     $q = $pdo->prepare("SELECT LOWER(SUBSTRING_INDEX(email, '@', -1)) dom, COUNT(*) n,
             SUM(delivery_status = 'delivered') ok, SUM(delivery_status = 'deferred') wait,
             SUM(delivery_status = 'bounced' OR status = 'failed') ko, SUM(status = 'sent' AND delivery_status IS NULL) unk
-        FROM mailing_recipients WHERE campaign_id = ? AND status <> 'pending' GROUP BY dom ORDER BY n DESC, dom LIMIT 12");
+        FROM mailing_recipients WHERE campaign_id = ? AND status <> 'pending' GROUP BY dom ORDER BY (SUM(delivery_status = 'bounced' OR status = 'failed') + SUM(delivery_status = 'deferred')) DESC, n DESC, dom LIMIT 20");
     $q->execute([$id]);
     $domains = $q->fetchAll(PDO::FETCH_ASSOC);
     if ($rFilter !== '') {
@@ -118,6 +137,13 @@ mailing_page_start((string)$c['subject'], 'mailing-history', 'Détail');
             <button name="action" value="delete" class="tu-btn tu-btn-s" data-confirm="Supprimer définitivement cette newsletter ?">Supprimer</button>
           <?php endif; ?>
         </form>
+        <?php if (in_array($c['status'], ['sent', 'sending'], true)): ?>
+        <form method="post" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px;">
+          <input type="hidden" name="csrf" value="<?= $h($csrf) ?>"><input type="hidden" name="id" value="<?= $id ?>">
+          <input type="email" name="email" required maxlength="190" placeholder="Renvoyer ce message à une adresse…" class="tu-input" style="flex:1;min-width:220px;" autocomplete="off">
+          <button name="action" value="resend" class="tu-btn tu-btn-s" data-confirm="Envoyer ce message à cette adresse ?">Renvoyer</button>
+        </form>
+        <?php endif; ?>
       </div>
     </div>
     <?php if ($deliv && $total > 0 && ($by['sent'] || $by['failed'])): $dlabels = mailing_delivery_labels(); ?>
@@ -141,9 +167,14 @@ mailing_page_start((string)$c['subject'], 'mailing-history', 'Détail');
           <table class="tu-tbl" style="margin-top:8px;"><tbody>
             <?php foreach ($rows as $r): [$lab, $tone] = $dlabels[(string)$r['delivery_status']] ?? ($r['status'] === 'failed' ? ['Refusé', 'red'] : ['Pas encore vérifié', 'sand']); ?>
               <tr><td><?= $h($r['email']) ?></td><td><span class="ml-pill ml-pill-<?= $h($tone) ?>"><?= $h($lab) ?></span></td>
-                  <td class="ml-muted"><?= $h((string)($r['delivery_detail'] ?: $r['error'] ?: '')) ?></td></tr>
+                  <td class="ml-muted"><?= $h((string)($r['delivery_detail'] ?: $r['error'] ?: '')) ?></td>
+                  <td style="text-align:right;"><form method="post" style="margin:0;"><input type="hidden" name="csrf" value="<?= $h($csrf) ?>"><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="email" value="<?= $h($r['email']) ?>"><button name="action" value="resend" class="tu-btn tu-btn-s" data-confirm="Renvoyer ce message à <?= $h($r['email']) ?> ?">Renvoyer</button></form></td></tr>
             <?php endforeach; ?>
           </tbody></table>
+          <?php if ($rFilter === 'bounced'): ?>
+          <form method="post" style="margin-top:12px;"><input type="hidden" name="csrf" value="<?= $h($csrf) ?>"><input type="hidden" name="id" value="<?= $id ?>">
+            <button name="action" value="resend_failed" class="tu-btn tu-btn-s" data-confirm="Renvoyer le message à tous les refusés (50 maximum) ?">Renvoyer à tous les refusés</button></form>
+          <?php endif; ?>
           <?php endif; ?>
         <?php endif; ?>
         <?php if ($dv['unknown'] > 0): ?><p class="ml-muted" style="margin-top:10px;">« Pas encore vérifiés » : le suivi se met à jour chaque minute ; si ce nombre ne baisse pas, consultez la page « File d'envoi ».</p><?php endif; ?>
