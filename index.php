@@ -100,9 +100,9 @@ $hasAny  = $convoi || $events !== null || $caisse || $todo;
           <?php endif; ?>
         </div>
         <div class="dh-stats">
-          <div class="dh-stat"><div class="dh-stat-v"><?= (int)$convoi['boxes'] ?></div><div class="dh-stat-l">carton<?= $convoi['boxes'] > 1 ? 's' : '' ?></div></div>
+          <div class="dh-stat"><div class="dh-stat-v"><?= (int)$convoi['boxes'] ?></div><div class="dh-stat-l">unité<?= $convoi['boxes'] > 1 ? 's' : '' ?></div></div>
           <div class="dh-stat"><div class="dh-stat-v"><?= (int)$convoi['cats'] ?></div><div class="dh-stat-l">catégorie<?= $convoi['cats'] > 1 ? 's' : '' ?></div></div>
-          <div class="dh-stat"><div class="dh-stat-v"><?= (int)$convoi['medical'] ?></div><div class="dh-stat-l"><?= $convoi['medical'] > 1 ? 'cartons médicaux' : 'carton médical' ?></div></div>
+          <div class="dh-stat"><div class="dh-stat-v"><?= (int)$convoi['medical'] ?></div><div class="dh-stat-l"><?= $convoi['medical'] > 1 ? 'unités médicales' : 'unité médicale' ?></div></div>
         </div>
         <?php if ($convoi['top']): $max = max(1, (int)$convoi['top'][0]['n']); ?>
         <div class="dh-bars">
