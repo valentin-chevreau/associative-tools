@@ -28,6 +28,16 @@ if (!function_exists('suite_org_fields')) {
     }
 }
 
+if (!function_exists('suite_siret_format')) {
+    /** SIRET « 123 456 789 00012 » (SIREN « 123 456 789 ») ; autre valeur : renvoyée telle quelle. */
+    function suite_siret_format(string $v): string {
+        $d = (string)preg_replace('/\D+/', '', $v);
+        if (strlen($d) === 14) return substr($d, 0, 3) . ' ' . substr($d, 3, 3) . ' ' . substr($d, 6, 3) . ' ' . substr($d, 9);
+        if (strlen($d) === 9)  return substr($d, 0, 3) . ' ' . substr($d, 3, 3) . ' ' . substr($d, 6);
+        return trim($v);
+    }
+}
+
 if (!function_exists('suite_org_db')) {
     /** Valeurs enregistrées dans l'application ; null si la table n'existe pas encore (migration 011). */
     function suite_org_db(?PDO $pdo = null): ?array {
@@ -52,6 +62,7 @@ if (!function_exists('suite_org')) {
         foreach (suite_org_fields() as $key => $f) {
             $out[$key] = array_key_exists($key, $db) ? $db[$key] : (string) env($f['env'], $f['default']);
         }
+        $out['org_siret'] = suite_siret_format($out['org_siret']);
         return $out;
     }
 }
@@ -61,6 +72,7 @@ if (!function_exists('suite_org_save')) {
     function suite_org_save(PDO $pdo, array $values, string $by = ''): void {
         $st = $pdo->prepare("INSERT INTO suite_settings (name, value, updated_by) VALUES (?, ?, ?)
                              ON DUPLICATE KEY UPDATE value = VALUES(value), updated_by = VALUES(updated_by)");
+        if (isset($values['org_siret'])) $values['org_siret'] = suite_siret_format((string)$values['org_siret']);
         foreach (array_keys(suite_org_fields()) as $key) {
             if (array_key_exists($key, $values)) $st->execute([$key, trim((string)$values[$key]), mb_substr($by, 0, 120)]);
         }
