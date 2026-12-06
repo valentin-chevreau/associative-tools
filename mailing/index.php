@@ -41,7 +41,7 @@ mailing_page_start('Historique des envois', 'mailing-history', 'Historique',
     elseif ($r['started_at']) $date = date('d/m/Y H:i', strtotime((string)$r['started_at']));
     else $date = 'Modifié le ' . date('d/m/Y', strtotime((string)$r['updated_at'])); ?>
   <tr>
-    <td><a href="<?= $h($href) ?>" style="font-weight:700;color:inherit;"><?= $h($r['subject']) ?></a></td>
+    <td><a href="<?= $h($href) ?>" style="font-weight:700;color:inherit;"><?= $h($r['subject'] !== '' ? $r['subject'] : '(Sans objet)') ?></a></td>
     <td class="ml-muted"><?= $h($lists !== '' ? $lists : '—') ?></td>
     <td class="ml-muted"><?= $h($date) ?></td>
     <td style="min-width:160px;">

@@ -30,6 +30,32 @@ $errors = [];
 if ($ready && $_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!mailing_csrf_ok()) { http_response_code(400); exit('Session expirée : rechargez la page.'); }
     $action = (string)($_POST['action'] ?? 'save');
+
+    // Enregistrement automatique (appel AJAX) : brouillon uniquement, sans validation ni redirection.
+    if ($action === 'autosave') {
+        header('Content-Type: application/json; charset=utf-8');
+        $ab = mailing_blocks_sanitize($pdo, json_decode((string)($_POST['blocks'] ?? '[]'), true));
+        $as = mb_substr(trim((string)($_POST['subject'] ?? '')), 0, 190);
+        $ap = mb_substr(trim((string)($_POST['preheader'] ?? '')), 0, 190);
+        $ak = implode(',', mailing_parse_audiences(implode(',', array_map('strval', (array)($_POST['audiences'] ?? [])))));
+        $aj = json_encode($ab, JSON_UNESCAPED_UNICODE);
+        $ax = array_values(array_filter(array_map('strval', (array)json_decode((string)($_POST['excluded'] ?? '[]'), true))));
+        if ($id === 0 && $as === '' && !$ab) { echo json_encode(['ok' => true, 'id' => 0]); exit; }
+        if ($id > 0) {
+            $u = $pdo->prepare("UPDATE mailing_campaigns SET subject=?, preheader=?, blocks=?, audiences=? WHERE id=? AND status='draft'");
+            $u->execute([$as, $ap, $aj, $ak, $id]);
+            $chk = $pdo->prepare("SELECT COUNT(*) FROM mailing_campaigns WHERE id=? AND status='draft'");
+            $chk->execute([$id]);
+            if (!(int)$chk->fetchColumn()) { http_response_code(409); echo json_encode(['ok' => false]); exit; }
+        } else {
+            $pdo->prepare("INSERT INTO mailing_campaigns (subject, preheader, blocks, audiences, created_by) VALUES (?,?,?,?,?)")->execute([$as, $ap, $aj, $ak, $me]);
+            $id = (int)$pdo->lastInsertId();
+            audit_log('mailing', 'create', 'campaign', $id, $as);
+        }
+        mailing_save_campaign_exclusions($pdo, $id, $ax);
+        echo json_encode(['ok' => true, 'id' => $id, 'at' => date('H:i')]);
+        exit;
+    }
     $blocks = mailing_blocks_sanitize($pdo, json_decode((string)($_POST['blocks'] ?? '[]'), true));
     $c['subject']   = trim((string)($_POST['subject'] ?? ''));
     $c['preheader'] = trim((string)($_POST['preheader'] ?? ''));
@@ -227,6 +253,49 @@ mailing_page_start('Nouvelle newsletter', 'mailing-compose', 'Nouvelle newslette
     var n = (document.getElementById('mlTotalN') || {}).textContent || '0';
     b.dataset.confirm = 'Envoyer cette newsletter à ' + n.trim() + ' personne(s) ?';
   }, true);
+})();
+</script>
+<script>
+// Enregistrement automatique en brouillon : toutes les 4 s si quelque chose a changé.
+(function () {
+  var f = document.getElementById('mlForm');
+  if (!f || !window.fetch) return;
+  var saveBtn = f.querySelector('button[name="action"][value="save"]');
+  var note = document.createElement('span');
+  note.style.cssText = 'font-size:12px;color:var(--tu-text-3,#888);margin-left:6px;';
+  if (saveBtn) saveBtn.insertAdjacentElement('afterend', note);
+  function snap() {
+    var fd = new FormData(f); fd.delete('csrf'); fd.delete('scheduled_at');
+    var o = []; fd.forEach(function (v, k) { o.push(k + '=' + v); });
+    return o.join('\u0001');
+  }
+  var last = snap(), busy = false, stopped = false;
+  function tick() {
+    if (busy || stopped) return;
+    var now = snap();
+    if (now === last) return;
+    busy = true;
+    var fd = new FormData(f); fd.set('action', 'autosave');
+    fetch(location.pathname + location.search, { method: 'POST', body: fd, credentials: 'same-origin' })
+      .then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j }; }); })
+      .then(function (x) {
+        if (x.s === 409) { stopped = true; note.textContent = 'Enregistrement auto désactivé (newsletter déjà envoyée ou supprimée).'; return; }
+        if (!x.j || !x.j.ok) throw 0;
+        last = now;
+        if (x.j.id) {
+          var idf = f.querySelector('input[name="id"]');
+          if (idf && idf.value === '0') {
+            idf.value = x.j.id;
+            try { history.replaceState(null, '', 'compose.php?id=' + x.j.id); } catch (e) {}
+          }
+          note.textContent = 'Brouillon enregistré automatiquement à ' + x.j.at;
+        }
+      })
+      .catch(function () { note.textContent = 'Enregistrement auto impossible (connexion ?)'; })
+      .then(function () { busy = false; });
+  }
+  setInterval(tick, 4000);
+  f.addEventListener('submit', function () { stopped = true; });
 })();
 </script>
 <script src="<?= $h($base) ?>/assets/js/mailing_recipients.js?v=<?= $assetV('/assets/js/mailing_recipients.js') ?>"></script>
