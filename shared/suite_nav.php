@@ -473,6 +473,19 @@ function suite_nav_render(string $activeModule = '', string $activeItem = ''): v
       Utilisateurs
     </a>
 
+    <?php if ($isAdminPlus): ?>
+    <!-- ASSOCIATION -->
+    <a href="<?= h2($base . '/admin/organisation.php') ?>"
+       class="tu-sb-item <?= _mod_active('organisation', $activeModule) ?>"
+       id="snav-organisation">
+      <svg class="tu-sb-ico" viewBox="0 0 24 24">
+        <path d="M3 21h18M5 21V8l7-5 7 5v13"/>
+        <path d="M9 21v-6h6v6M9 11h.01M15 11h.01"/>
+      </svg>
+      Association
+    </a>
+    <?php endif; ?>
+
     <?php if ($isSuperAdmin): ?>
     <!-- JOURNAL D'AUDIT -->
     <a href="<?= h2($base . '/admin/audit_log.php') ?>"

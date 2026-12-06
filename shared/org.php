@@ -1,0 +1,68 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * shared/org.php — identité de l'association (nom, RNA, SIRET, adresse…), SOURCE UNIQUE.
+ *
+ * Réglée depuis l'interface (Administration → Association, table suite_settings, migration 011).
+ * Tant qu'une valeur n'a pas été enregistrée dans l'application, on retombe sur la variable ORG_* du .env
+ * (ancien fonctionnement) : rien ne change pour les reçus tant que la page n'a pas été enregistrée.
+ * Utilisé par les reçus fiscaux (donations) et le CMR (logistique).
+ */
+
+require_once __DIR__ . '/../donations/includes/env.php';
+
+if (!function_exists('suite_org_fields')) {
+    /** @return array<string,array{env:string,default:string}> clé de réglage => variable .env de repli */
+    function suite_org_fields(): array {
+        return [
+            'org_name'         => ['env' => 'ORG_NAME',          'default' => 'ASSOCIATION'],
+            'org_rna'          => ['env' => 'ORG_RNA',           'default' => ''],
+            'org_siret'        => ['env' => 'ORG_SIRET',         'default' => ''],
+            'org_address'      => ['env' => 'ORG_ADDRESS',       'default' => ''],
+            'org_city'         => ['env' => 'ORG_CITY',          'default' => ''],
+            'org_receipt_city' => ['env' => 'ORG_RECEIPT_CITY',  'default' => ''],
+            'org_object'       => ['env' => 'ORG_OBJECT',        'default' => ''],
+            'org_status'       => ['env' => 'ORG_STATUS',        'default' => "Organisme d'intérêt général"],
+        ];
+    }
+}
+
+if (!function_exists('suite_org_db')) {
+    /** Valeurs enregistrées dans l'application ; null si la table n'existe pas encore (migration 011). */
+    function suite_org_db(?PDO $pdo = null): ?array {
+        try {
+            if ($pdo === null) {
+                require_once __DIR__ . '/db.php';
+                $pdo = suite_pdo();
+            }
+            $rows = $pdo->query("SELECT name, value FROM suite_settings WHERE name LIKE 'org\\_%'")->fetchAll(PDO::FETCH_KEY_PAIR);
+            return is_array($rows) ? array_map('strval', $rows) : [];
+        } catch (Throwable) {
+            return null;
+        }
+    }
+}
+
+if (!function_exists('suite_org')) {
+    /** @return array<string,string> */
+    function suite_org(?PDO $pdo = null): array {
+        $db = suite_org_db($pdo) ?? [];
+        $out = [];
+        foreach (suite_org_fields() as $key => $f) {
+            $out[$key] = array_key_exists($key, $db) ? $db[$key] : (string) env($f['env'], $f['default']);
+        }
+        return $out;
+    }
+}
+
+if (!function_exists('suite_org_save')) {
+    /** Enregistre les réglages (clés connues uniquement). */
+    function suite_org_save(PDO $pdo, array $values, string $by = ''): void {
+        $st = $pdo->prepare("INSERT INTO suite_settings (name, value, updated_by) VALUES (?, ?, ?)
+                             ON DUPLICATE KEY UPDATE value = VALUES(value), updated_by = VALUES(updated_by)");
+        foreach (array_keys(suite_org_fields()) as $key) {
+            if (array_key_exists($key, $values)) $st->execute([$key, trim((string)$values[$key]), mb_substr($by, 0, 120)]);
+        }
+    }
+}
