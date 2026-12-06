@@ -9,6 +9,7 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/shared/bootstrap.php';
 require_once dirname(__DIR__) . '/shared/audit.php';
 require_once __DIR__ . '/includes/mailing.php';
+require_once dirname(__DIR__) . '/shared/org.php';
 
 $pdo = mailing_pdo();
 $h = 'mailing_h';
@@ -126,6 +127,6 @@ $icons = [
   <a class="btn btn-s" href="<?= $h($planningUrl) ?>">Ouvrir le planning</a>
 <?php endif; ?>
 </main>
-<div class="foot">Association Touraine-Ukraine</div>
+<div class="foot"><?= $h(suite_org_label()) ?></div>
 </body>
 </html>

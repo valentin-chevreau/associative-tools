@@ -949,6 +949,22 @@ elseif (isset($_POST['do_helloasso_sync_now'])) $activeTab = 'sync';
       </div>
     </div>
 
+    <?php
+    // Organisme des reçus fiscaux : source unique = Administration → Association.
+    $orgMissing = [];
+    if (trim((string)($config['org_address'] ?? '')) === '' && trim((string)($config['org_city'] ?? '')) === '') $orgMissing[] = 'adresse';
+    if (trim((string)($config['org_rna'] ?? '')) === '') $orgMissing[] = 'RNA';
+    if (trim((string)($config['org_siret'] ?? '')) === '') $orgMissing[] = 'SIRET';
+    if (in_array(trim((string)($config['org_name'] ?? '')), ['', 'ASSOCIATION'], true)) array_unshift($orgMissing, 'nom');
+    ?>
+    <div style="background:<?= $orgMissing ? 'var(--tu-red-soft)' : 'var(--tu-surface-2,#faf6ef)' ?>;border:1.5px solid <?= $orgMissing ? 'rgba(192,67,42,.25)' : 'var(--tu-ink-100,#e8ddd0)' ?>;border-radius:14px;padding:10px 16px;margin-bottom:16px;font-size:13px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
+      <span>
+        <strong>Organisme des reçus fiscaux :</strong> <?= h((string)($config['org_name'] ?? '')) ?>
+        <?php if ($orgMissing): ?> — <span style="color:var(--tu-red-main);">à compléter : <?= h(implode(', ', $orgMissing)) ?></span><?php endif; ?>
+      </span>
+      <a href="<?= h(suite_base()) ?>/admin/organisation.php" style="color:var(--tu-amber-600,#b85e1e);font-weight:700;text-decoration:none;">Modifier les informations de l'association</a>
+    </div>
+
 <?php if (!$tableOk): ?>
   <div style="background:var(--tu-red-soft);border:1.5px solid rgba(192,67,42,.25);border-radius:14px;padding:12px 16px;margin-bottom:16px;color:var(--tu-red-main);font-size:13px;">
     <strong>Table "donations" absente.</strong> Exécute les migrations SQL fournies (donations/migrations/) sur ta base.

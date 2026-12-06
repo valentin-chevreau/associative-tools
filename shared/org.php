@@ -66,3 +66,23 @@ if (!function_exists('suite_org_save')) {
         }
     }
 }
+
+if (!function_exists('suite_org_label')) {
+    /** Nom de l'association pour les en-têtes et pieds de page (repli : « Touraine-Ukraine » tant que le nom n'est pas réglé). */
+    function suite_org_label(): string {
+        static $label = null;
+        if ($label === null) {
+            try { $n = trim((string)(suite_org()['org_name'] ?? '')); } catch (Throwable) { $n = ''; }
+            $label = ($n === '' || $n === 'ASSOCIATION') ? 'Touraine-Ukraine' : $n;
+        }
+        return $label;
+    }
+}
+
+if (!function_exists('suite_org_short')) {
+    /** Nom sans le mot « Association » en tête, pour les phrases du type « l'association X ». */
+    function suite_org_short(): string {
+        $s = trim((string)preg_replace('/^association\s+/iu', '', suite_org_label()));
+        return $s !== '' ? $s : suite_org_label();
+    }
+}

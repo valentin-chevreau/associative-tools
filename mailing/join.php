@@ -6,6 +6,7 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/shared/bootstrap.php';
 require_once __DIR__ . '/includes/mailing.php';
+require_once dirname(__DIR__) . '/shared/org.php';
 
 $pdo = mailing_pdo();
 $h = 'mailing_h';
@@ -98,7 +99,7 @@ $tok = join_token(time());
   <p>Vos coordonnées sont bien enregistrées. Vous recevrez de temps en temps des nouvelles de l'association. Chaque message contient un lien pour vous désinscrire à tout moment.</p>
 <?php else: ?>
   <h1>Restons en contact</h1>
-  <p>Laissez-nous vos coordonnées pour recevoir des nouvelles de l'association Touraine-Ukraine et de ses actions.</p>
+  <p>Laissez-nous vos coordonnées pour recevoir des nouvelles de l'association <?= $h(suite_org_short()) ?> et de ses actions.</p>
   <?php if ($err !== ''): ?><div class="err" role="alert"><?= $h($err) ?></div><?php endif; ?>
   <form method="post" autocomplete="on" novalidate>
     <input type="hidden" name="t" value="<?= $h($tok) ?>">
@@ -109,12 +110,12 @@ $tok = join_token(time());
     <input type="email" id="email" name="email" value="<?= $h($v['email']) ?>" autocomplete="email" inputmode="email" required maxlength="190">
     <label class="l" for="phone">Téléphone <span class="opt">(facultatif)</span></label>
     <input type="tel" id="phone" name="phone" value="<?= $h($v['phone']) ?>" autocomplete="tel" inputmode="tel" maxlength="40">
-    <label class="chk"><input type="checkbox" name="consent" value="1" required> <span>J'accepte de recevoir les informations de l'association Touraine-Ukraine par e-mail. Je peux me désinscrire à tout moment.</span></label>
+    <label class="chk"><input type="checkbox" name="consent" value="1" required> <span>J'accepte de recevoir les informations de l'association <?= $h(suite_org_short()) ?> par e-mail. Je peux me désinscrire à tout moment.</span></label>
     <button type="submit">Envoyer</button>
     <p class="small">Vos données ne servent qu'à l'association et ne sont jamais transmises à des tiers.</p>
   </form>
 <?php endif; ?>
 </main>
-<div class="foot">Association Touraine-Ukraine</div>
+<div class="foot"><?= $h(suite_org_label()) ?></div>
 </body>
 </html>

@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once dirname(__DIR__, 2) . '/shared/org.php';
+
 /**
  * mailing/includes/blocks.php — Contenu d'une newsletter sous forme de blocs.
  *
@@ -274,7 +276,7 @@ function mailing_render_html(array $c, string $unsubUrl, string $base): string {
         . $header
         . '<tr><td style="background:#ffffff;border-radius:18px;border:1px solid #e8ddd0;border-top:5px solid #d4732a;padding:28px 28px 16px;">' . $body . '</td></tr>'
         . '<tr><td style="padding:20px 8px 0;font-size:12px;line-height:1.6;color:#a89880;text-align:center;">'
-        . '<div style="font-weight:700;color:#6b5c47;">Association Touraine-Ukraine' . ($site !== '' ? ' &middot; ' . $site : '') . '</div>'
+        . '<div style="font-weight:700;color:#6b5c47;">' . $e(suite_org_label()) . ($site !== '' ? ' &middot; ' . $site : '') . '</div>'
         . '<div style="margin-top:6px;">Vous recevez ce message car vous êtes en lien avec l\'association.<br>'
         . '<a href="' . $e($unsubUrl) . '" style="color:#a89880;text-decoration:underline;">Se désinscrire des e-mails de l\'association</a></div>'
         . '</td></tr></table></td></tr></table></body></html>';
@@ -309,5 +311,5 @@ function mailing_render_text(array $c, string $unsubUrl): string {
         }
     }
     $parts = array_values(array_filter($parts, static fn(string $p): bool => trim($p) !== ''));
-    return implode("\n\n", $parts) . "\n\n--\nVous recevez ce message de la part de l'association Touraine-Ukraine.\nSe désinscrire : " . $unsubUrl . "\n";
+    return implode("\n\n", $parts) . "\n\n--\nVous recevez ce message de la part de l'association " . suite_org_short() . ".\nSe désinscrire : " . $unsubUrl . "\n";
 }

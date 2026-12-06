@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/shared/bootstrap.php';
 require_once __DIR__ . '/includes/mailing.php';
+require_once dirname(__DIR__) . '/shared/org.php';
 
 $pdo = mailing_pdo();
 $token = (string)($_GET['t'] ?? '');
@@ -71,7 +72,7 @@ $icons = [
   <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><?= $icPath ?></svg></div>
 <?php if ($state === 'confirm'): ?>
   <h1>Se désinscrire ?</h1>
-  <p>Vous ne recevrez plus les e-mails d'information de l'association Touraine-Ukraine (newsletters et rappels). Les messages indispensables liés à votre activité, comme un reçu fiscal que vous avez demandé, ne sont pas concernés.</p>
+  <p>Vous ne recevrez plus les e-mails d'information de l'association <?= $h(suite_org_short()) ?> (newsletters et rappels). Les messages indispensables liés à votre activité, comme un reçu fiscal que vous avez demandé, ne sont pas concernés.</p>
   <form method="post" action="?t=<?= $h($token) ?>"><button type="submit">Confirmer la désinscription</button></form>
 <?php elseif ($state === 'done'): ?>
   <h1>C'est fait</h1>
@@ -83,6 +84,6 @@ $icons = [
   <a class="btn btn-s" href="<?= $h($siteHome) ?>">Retour au site</a>
 <?php endif; ?>
 </main>
-<div class="foot">Association Touraine-Ukraine</div>
+<div class="foot"><?= $h(suite_org_label()) ?></div>
 </body>
 </html>
