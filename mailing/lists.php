@@ -96,7 +96,8 @@ if ($ready && $_SERVER['REQUEST_METHOD'] === 'POST') {
     mailing_redirect($back);
 }
 
-mailing_page_start('Listes de diffusion', 'mailing-lists', 'Listes de diffusion');
+mailing_page_start('Listes de diffusion', 'mailing-lists', 'Listes de diffusion',
+    '<a href="join_qr.php" class="tu-btn tu-btn-s tu-btn-sm">QR de collecte</a>');
 ?>
 <div class="tu-ph"><div>
   <div class="tu-ph-title">Listes de diffusion</div>

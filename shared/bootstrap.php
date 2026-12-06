@@ -738,6 +738,7 @@ if (!$suiteIsCli) {
         '/logistique/labels/public.php',
         '/mailing/unsubscribe.php',
         '/mailing/slot_cancel.php',
+        '/mailing/join.php',
     ];
 
     $is_public_page = false;
