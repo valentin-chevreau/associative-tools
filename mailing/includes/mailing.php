@@ -109,10 +109,17 @@ function mailing_import_to_list(PDO $pdo, string $key, string $text, ?int $by): 
         $line = trim($line);
         if ($line === '') continue;
         if (!preg_match_all('/[^\s<>;,"\']+@[^\s<>;,"\']+/u', $line, $m) || !$m[0]) { $invalid++; continue; }
-        $name = trim(preg_replace('/[<>;,"\']+/u', ' ', str_replace($m[0], ' ', $line)) ?? '');
+        $rest = str_replace($m[0], ' ', $line);
+        $phone = '';
+        if (preg_match('/(?<![\w@])(\+?\d[\d .\-()]{6,}\d)(?![\w@])/u', $rest, $pm)) {   // un numéro de téléphone dans la ligne
+            $phone = mailing_phone_clean($pm[1]);
+            if ($phone !== '') $rest = str_replace($pm[1], ' ', $rest);
+        }
+        $name = trim(preg_replace('/[<>;,"\']+/u', ' ', $rest) ?? '');
         $name = trim(preg_replace('/\s+/u', ' ', $name) ?? '');
         foreach ($m[0] as $addr) {
-            if (mailing_add_to_list($pdo, $key, $addr, count($m[0]) === 1 ? $name : '', $by) === null) $added++;
+            $one = count($m[0]) === 1;
+            if (mailing_add_to_list($pdo, $key, $addr, $one ? $name : '', $by, $one ? $phone : '') === null) $added++;
             else $invalid++;
         }
     }
@@ -576,17 +583,19 @@ function mailing_migration_notice(): void {
 
 /**
  * Membres d'une liste, dédoublonnés, avec leur choix de newsletter.
- * @return list<array{email:string,name:string,origin:string,suppressed:bool}>
+ * @return list<array{email:string,name:string,phone:string,origin:string,suppressed:bool}>
  */
 function mailing_members(PDO $pdo, string $key): array {
     $suppressed = mailing_suppressed($pdo);
+    $cards = mailing_contact_cards($pdo);
     $seen = [];
     foreach (mailing_audience_rows($pdo, $key) as [$addr, $name, $origin]) {
         $addr = mb_strtolower(trim($addr));
         if (!filter_var($addr, FILTER_VALIDATE_EMAIL) || strlen($addr) > 190) continue;
         // Un ajout manuel prime sur la source : on le garde pour pouvoir le supprimer.
         if (isset($seen[$addr]) && $origin !== 'manuel') continue;
-        $seen[$addr] = ['email' => $addr, 'name' => trim($name), 'origin' => $origin, 'suppressed' => isset($suppressed[$addr])];
+        $card = $cards[$addr] ?? ['name' => '', 'phone' => ''];
+        $seen[$addr] = ['email' => $addr, 'name' => $card['name'] !== '' ? $card['name'] : trim($name), 'phone' => $card['phone'], 'origin' => $origin, 'suppressed' => isset($suppressed[$addr])];
     }
     $members = array_values($seen);
     usort($members, static fn(array $a, array $b): int => strcasecmp($a['name'] !== '' ? $a['name'] : $a['email'], $b['name'] !== '' ? $b['name'] : $b['email']));
@@ -611,14 +620,53 @@ function mailing_remove_from_list(PDO $pdo, string $key, string $email, ?int $by
 }
 
 /** Ajoute une personne à une liste. Renvoie un message d'erreur ou null. */
-function mailing_add_to_list(PDO $pdo, string $key, string $email, string $name, ?int $by): ?string {
+function mailing_add_to_list(PDO $pdo, string $key, string $email, string $name, ?int $by, string $phone = ''): ?string {
     $email = mb_strtolower(trim($email));
     if (!isset(mailing_audiences()[$key])) return "Liste inconnue.";
     if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 190) return "Adresse e-mail invalide.";
     $pdo->prepare("DELETE FROM mailing_exclusions WHERE list_key = ? AND email = ?")->execute([$key, $email]);
     $pdo->prepare("INSERT INTO mailing_manual_contacts (list_key, email, name, created_by) VALUES (?, ?, ?, ?)
         ON DUPLICATE KEY UPDATE name = VALUES(name)")->execute([$key, $email, mb_substr(trim($name), 0, 190), $by]);
+    mailing_contact_save($pdo, $email, $name, $phone, false);
     return null;
+}
+
+/** Téléphone nettoyé (chiffres, +, espaces) ou chaîne vide s'il n'a pas l'air d'un numéro. */
+function mailing_phone_clean(string $raw): string {
+    $p = trim((string)preg_replace('/[^\d+ ().\-]/u', '', $raw));
+    $p = trim((string)preg_replace('/\s+/u', ' ', $p));
+    $digits = strlen((string)preg_replace('/\D/', '', $p));
+    return ($digits >= 7 && $digits <= 15) ? mb_substr($p, 0, 30) : '';
+}
+
+/**
+ * Enregistre la fiche d'une personne (commune à toutes les listes). $overwrite = false : ne remplace pas une valeur
+ * déjà connue par une valeur vide ; true : remplace (modification depuis la fiche).
+ * Sans effet tant que la migration 008 n'est pas passée.
+ */
+function mailing_contact_save(PDO $pdo, string $email, string $name, string $phone, bool $overwrite): void {
+    $email = mb_strtolower(trim($email));
+    $name = mb_substr(trim($name), 0, 190);
+    $phone = mailing_phone_clean($phone);
+    try {
+        if ($overwrite) {
+            $pdo->prepare("INSERT INTO mailing_contacts (email, name, phone) VALUES (?, ?, ?)
+                ON DUPLICATE KEY UPDATE name = VALUES(name), phone = VALUES(phone)")->execute([$email, $name, $phone]);
+        } else {
+            $pdo->prepare("INSERT INTO mailing_contacts (email, name, phone) VALUES (?, ?, ?)
+                ON DUPLICATE KEY UPDATE name = IF(VALUES(name) <> '', VALUES(name), name), phone = IF(VALUES(phone) <> '', VALUES(phone), phone)")
+                ->execute([$email, $name, $phone]);
+        }
+    } catch (Throwable) { /* migration 008 pas encore exécutée */ }
+}
+
+/** @return array<string,array{name:string,phone:string}> fiches par adresse (minuscules) */
+function mailing_contact_cards(PDO $pdo): array {
+    try {
+        $out = [];
+        foreach ($pdo->query("SELECT email, name, phone FROM mailing_contacts")->fetchAll(PDO::FETCH_ASSOC) as $r) $out[(string)$r['email']] = ['name' => (string)$r['name'], 'phone' => (string)$r['phone']];
+        return $out;
+    } catch (Throwable) { return []; }
 }
 
 /**

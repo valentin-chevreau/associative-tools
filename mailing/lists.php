@@ -45,7 +45,7 @@ if ($ready && $_SERVER['REQUEST_METHOD'] === 'POST') {
         audit_log('mailing', 'create', 'list_member', null, $audiences[$pk]['label'], ['list' => $pk, 'import' => $res['added']]);
         mailing_flash($res['added'] . ' personne' . ($res['added'] > 1 ? 's ajoutées' : ' ajoutée') . ($res['invalid'] ? ' · ' . $res['invalid'] . ' ligne' . ($res['invalid'] > 1 ? 's ignorées' : ' ignorée') . ' (adresse invalide)' : '') . '.', $res['added'] ? 'ok' : 'err');
     } elseif ($action === 'add' && isset($audiences[$pk])) {
-        $err = mailing_add_to_list($pdo, $pk, $email, (string)($_POST['name'] ?? ''), $me);
+        $err = mailing_add_to_list($pdo, $pk, $email, (string)($_POST['name'] ?? ''), $me, (string)($_POST['phone'] ?? ''));
         if ($err) mailing_flash($err, 'err');
         else { audit_log('mailing', 'create', 'list_member', null, $audiences[$pk]['label'], ['list' => $pk]); mailing_flash("Personne ajoutée à « {$audiences[$pk]['label']} »."); }
     } elseif ($action === 'remove' && isset($audiences[$pk])) {
@@ -55,6 +55,14 @@ if ($ready && $_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'restore' && isset($audiences[$pk])) {
         $pdo->prepare("DELETE FROM mailing_exclusions WHERE list_key = ? AND email = ?")->execute([$pk, $email]);
         mailing_flash("Personne remise dans « {$audiences[$pk]['label']} ».");
+    } elseif ($action === 'edit_contact' && filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $phoneIn = trim((string)($_POST['phone'] ?? ''));
+        if ($phoneIn !== '' && mailing_phone_clean($phoneIn) === '') mailing_flash('Numéro de téléphone invalide.', 'err');
+        else {
+            mailing_contact_save($pdo, $email, (string)($_POST['name'] ?? ''), $phoneIn, true);
+            audit_log('mailing', 'update', 'contact', null, $email, ['list' => $pk]);
+            mailing_flash('Fiche mise à jour (nom et téléphone valent pour toutes les listes).');
+        }
     } elseif ($action === 'move' && isset($audiences[$pk])) {
         $to = (string)($_POST['to'] ?? '');
         $sel = array_values(array_filter((array)($_POST['emails'] ?? []), 'is_string'));
@@ -124,13 +132,14 @@ if ($key === ''): ?>
       <input type="hidden" name="csrf" value="<?= $h($csrf) ?>"><input type="hidden" name="action" value="add"><input type="hidden" name="list" value="<?= $h($key) ?>">
       <div><label class="ml-lbl">Adresse e-mail</label><input type="email" name="email" class="tu-input" required style="min-width:240px;"></div>
       <div><label class="ml-lbl">Nom (facultatif)</label><input type="text" name="name" class="tu-input" maxlength="190" style="min-width:200px;"></div>
+      <div><label class="ml-lbl">Téléphone (facultatif)</label><input type="tel" name="phone" class="tu-input" maxlength="30" style="min-width:160px;" placeholder="06 12 34 56 78"></div>
       <button type="submit" class="tu-btn tu-btn-p" data-ico="plus">Ajouter à la liste</button>
     </form>
     <details class="ml-card-b" style="border-bottom:1px solid var(--tu-ink-100);">
       <summary style="cursor:pointer;font-weight:700;font-size:13px;">Ajouter plusieurs personnes d'un coup</summary>
       <form method="post" style="margin-top:10px;">
         <input type="hidden" name="csrf" value="<?= $h($csrf) ?>"><input type="hidden" name="action" value="import"><input type="hidden" name="list" value="<?= $h($key) ?>">
-        <textarea name="bulk" class="tu-input" rows="6" required placeholder="Une personne par ligne :&#10;Marie Dupont &lt;marie@exemple.fr&gt;&#10;paul@exemple.fr ; Paul Martin&#10;contact@exemple.fr"></textarea>
+        <textarea name="bulk" class="tu-input" rows="6" required placeholder="Une personne par ligne :&#10;Marie Dupont &lt;marie@exemple.fr&gt; 06 12 34 56 78&#10;paul@exemple.fr ; Paul Martin ; 07 98 76 54 32&#10;contact@exemple.fr"></textarea>
         <div class="ml-muted" style="margin:6px 0 10px;">Collez depuis un tableur ou un carnet d'adresses. Les adresses invalides sont ignorées, les doublons mis à jour.</div>
         <button type="submit" class="tu-btn tu-btn-p tu-btn-sm" data-ico="download">Importer</button>
       </form>
@@ -159,11 +168,12 @@ if ($key === ''): ?>
       <button name="mode" value="move" class="tu-btn tu-btn-p tu-btn-sm" data-ico="arrow-down">Déplacer</button>
       <button name="mode" value="copy" class="tu-btn tu-btn-s tu-btn-sm" data-ico="copy">Copier</button>
     </form>
-    <table class="tu-tbl"><thead><tr><th style="width:34px;"><input type="checkbox" id="moveAll" aria-label="Tout sélectionner"></th><th>Nom</th><th>E-mail</th><th>Origine</th><th>Newsletter</th><th></th></tr></thead><tbody>
+    <table class="tu-tbl"><thead><tr><th style="width:34px;"><input type="checkbox" id="moveAll" aria-label="Tout sélectionner"></th><th>Nom</th><th>E-mail</th><th>Téléphone</th><th>Origine</th><th>Newsletter</th><th></th></tr></thead><tbody>
     <?php foreach ($members as $m): ?>
       <tr>
         <td><input type="checkbox" class="mv" name="emails[]" value="<?= $h($m['email']) ?>" form="moveForm" aria-label="Sélectionner <?= $h($m['email']) ?>"></td>
         <td><?= $h($m['name']) ?></td><td><?= $h($m['email']) ?></td>
+        <td style="white-space:nowrap;"><?= $m['phone'] !== '' ? '<a href="tel:' . $h(preg_replace('/[^\d+]/', '', $m['phone'])) . '" style="color:inherit;">' . $h($m['phone']) . '</a>' : '<span class="ml-muted">—</span>' ?></td>
         <td><span class="ml-pill"><?= $m['origin'] === 'manuel' ? 'Ajouté ici' : $h($a['source']) ?></span></td>
         <td><?= $m['suppressed'] ? '<span class="ml-pill ml-pill-red">Désinscrit</span>' : '<span class="ml-pill ml-pill-green">Autorisée</span>' ?></td>
         <td style="text-align:right;white-space:nowrap;">
@@ -176,9 +186,10 @@ if ($key === ''): ?>
             <?php endif; ?>
             <button name="action" value="remove" class="tu-btn tu-btn-s tu-btn-sm">Retirer de la liste</button>
           </form>
+          <button type="button" class="tu-btn tu-btn-s tu-btn-sm" data-ico="pencil" onclick="editContact(this)" data-email="<?= $h($m['email']) ?>" data-name="<?= $h($m['name']) ?>" data-phone="<?= $h($m['phone']) ?>" aria-label="Modifier la fiche"></button>
         </td>
       </tr>
-    <?php endforeach; if (!$members): ?><tr><td colspan="6" class="ml-muted" style="padding:18px;">Aucune personne dans cette liste.</td></tr><?php endif; ?>
+    <?php endforeach; if (!$members): ?><tr><td colspan="7" class="ml-muted" style="padding:18px;">Aucune personne dans cette liste.</td></tr><?php endif; ?>
     </tbody></table></div>
   </div>
 
@@ -214,7 +225,24 @@ if ($key === ''): ?>
     <?php endif; ?>
   </div>
 <?php endif; ?>
+<dialog id="editDlg" style="border:0;border-radius:16px;padding:0;max-width:420px;width:calc(100% - 32px);box-shadow:0 20px 60px rgba(0,0,0,.25);">
+  <form method="post" style="padding:20px;display:flex;flex-direction:column;gap:12px;">
+    <input type="hidden" name="csrf" value="<?= $h($csrf ?? '') ?>"><input type="hidden" name="action" value="edit_contact"><input type="hidden" name="list" value="<?= $h($key) ?>"><input type="hidden" name="email" id="edEmail">
+    <b id="edTitle"></b>
+    <div><label class="ml-lbl">Nom</label><input type="text" name="name" id="edName" class="tu-input" maxlength="190"></div>
+    <div><label class="ml-lbl">Téléphone</label><input type="tel" name="phone" id="edPhone" class="tu-input" maxlength="30"></div>
+    <div class="ml-muted">Le nom et le téléphone valent pour toutes les listes où se trouve cette adresse.</div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;"><button type="button" class="tu-btn tu-btn-s" onclick="document.getElementById('editDlg').close()">Annuler</button><button type="submit" class="tu-btn tu-btn-p">Enregistrer</button></div>
+  </form>
+</dialog>
 <script>
+function editContact(b) {
+  document.getElementById('edEmail').value = b.dataset.email;
+  document.getElementById('edTitle').textContent = b.dataset.email;
+  document.getElementById('edName').value = b.dataset.name;
+  document.getElementById('edPhone').value = b.dataset.phone;
+  document.getElementById('editDlg').showModal();
+}
 (function () {
   var all = document.getElementById('moveAll'), cnt = document.getElementById('moveCount');
   if (!all) return;
