@@ -621,6 +621,35 @@ function mailing_add_to_list(PDO $pdo, string $key, string $email, string $name,
     return null;
 }
 
+/**
+ * Déplace (ou copie) des personnes d'une liste vers une autre.
+ * Une personne issue des données existantes (bénévoles, adhérents…) est ajoutée à la liste d'arrivée comme ajout manuel ;
+ * en déplacement, elle est en plus retirée de la liste de départ (elle reste dans les autres listes).
+ * @param list<string> $emails
+ * @return array{done:int,skipped:int}
+ */
+function mailing_move_members(PDO $pdo, string $from, string $to, array $emails, bool $copy, ?int $by): array {
+    $res = ['done' => 0, 'skipped' => 0];
+    $audiences = mailing_audiences();
+    if ($from === $to || !isset($audiences[$from], $audiences[$to])) { $res['skipped'] = count($emails); return $res; }
+    $names = [];
+    foreach (mailing_members($pdo, $from) as $m) $names[$m['email']] = $m['name'];
+    $pdo->beginTransaction();
+    try {
+        foreach (array_unique(array_map(static fn($e) => mb_strtolower(trim((string)$e)), $emails)) as $e) {
+            if ($e === '' || !isset($names[$e])) { $res['skipped']++; continue; }   // n'est plus dans la liste de départ
+            if (mailing_add_to_list($pdo, $to, $e, $names[$e], $by) !== null) { $res['skipped']++; continue; }
+            if (!$copy) mailing_remove_from_list($pdo, $from, $e, $by);
+            $res['done']++;
+        }
+        $pdo->commit();
+    } catch (Throwable $ex) {
+        $pdo->rollBack();
+        throw $ex;
+    }
+    return $res;
+}
+
 /** Enregistre le refus de newsletter d'une personne, à sa demande (le lien de l'e-mail fait la même chose lui-même). */
 function mailing_suppress(PDO $pdo, string $email): void {
     $pdo->prepare("INSERT IGNORE INTO mailing_suppressions (email, source) VALUES (?, 'admin')")->execute([mb_strtolower(trim($email))]);

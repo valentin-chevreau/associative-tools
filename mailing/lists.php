@@ -55,6 +55,17 @@ if ($ready && $_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'restore' && isset($audiences[$pk])) {
         $pdo->prepare("DELETE FROM mailing_exclusions WHERE list_key = ? AND email = ?")->execute([$pk, $email]);
         mailing_flash("Personne remise dans « {$audiences[$pk]['label']} ».");
+    } elseif ($action === 'move' && isset($audiences[$pk])) {
+        $to = (string)($_POST['to'] ?? '');
+        $sel = array_values(array_filter((array)($_POST['emails'] ?? []), 'is_string'));
+        $copy = ($_POST['mode'] ?? 'move') === 'copy';
+        if (!$sel) mailing_flash('Cochez au moins une personne.', 'err');
+        elseif (!isset($audiences[$to]) || $to === $pk) mailing_flash("Choisissez la liste d'arrivée.", 'err');
+        else {
+            $r = mailing_move_members($pdo, $pk, $to, $sel, $copy, $me);
+            audit_log('mailing', 'update', 'list_member', null, $audiences[$pk]['label'] . ' → ' . $audiences[$to]['label'], ['from' => $pk, 'to' => $to, 'copy' => $copy, 'count' => $r['done']]);
+            mailing_flash($r['done'] . ' personne' . ($r['done'] > 1 ? 's' : '') . ($copy ? ' copiée' : ' déplacée') . ($r['done'] > 1 ? 's' : '') . ' vers « ' . $audiences[$to]['label'] . ' ».' . ($r['skipped'] ? ' ' . $r['skipped'] . ' ignorée' . ($r['skipped'] > 1 ? 's' : '') . '.' : ''), $r['done'] ? 'ok' : 'err');
+        }
     } elseif ($action === 'suppress') {
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) mailing_flash("Adresse e-mail invalide.", 'err');
         else { mailing_suppress($pdo, $email); audit_log('mailing', 'update', 'optout', null, 'Désinscription', ['by' => 'admin']); mailing_flash("Cette adresse ne recevra plus aucune newsletter."); }
@@ -137,9 +148,21 @@ if ($key === ''): ?>
     </details>
     <?php endif; ?>
     <div style="overflow-x:auto;">
-    <table class="tu-tbl"><thead><tr><th>Nom</th><th>E-mail</th><th>Origine</th><th>Newsletter</th><th></th></tr></thead><tbody>
+    <?php $others = array_diff_key($audiences, [$key => 1]); ?>
+    <form method="post" id="moveForm" class="ml-card-b" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--tu-ink-100);">
+      <input type="hidden" name="csrf" value="<?= $h($csrf) ?>"><input type="hidden" name="action" value="move"><input type="hidden" name="list" value="<?= $h($key) ?>">
+      <span class="ml-muted"><b id="moveCount">0</b> sélectionnée(s)</span>
+      <select name="to" class="tu-input" style="max-width:260px;" required>
+        <option value="">Vers la liste…</option>
+        <?php foreach ($others as $ok => $oa): ?><option value="<?= $h($ok) ?>"><?= $h($oa['label']) ?></option><?php endforeach; ?>
+      </select>
+      <button name="mode" value="move" class="tu-btn tu-btn-p tu-btn-sm" data-ico="arrow-down">Déplacer</button>
+      <button name="mode" value="copy" class="tu-btn tu-btn-s tu-btn-sm" data-ico="copy">Copier</button>
+    </form>
+    <table class="tu-tbl"><thead><tr><th style="width:34px;"><input type="checkbox" id="moveAll" aria-label="Tout sélectionner"></th><th>Nom</th><th>E-mail</th><th>Origine</th><th>Newsletter</th><th></th></tr></thead><tbody>
     <?php foreach ($members as $m): ?>
       <tr>
+        <td><input type="checkbox" class="mv" name="emails[]" value="<?= $h($m['email']) ?>" form="moveForm" aria-label="Sélectionner <?= $h($m['email']) ?>"></td>
         <td><?= $h($m['name']) ?></td><td><?= $h($m['email']) ?></td>
         <td><span class="ml-pill"><?= $m['origin'] === 'manuel' ? 'Ajouté ici' : $h($a['source']) ?></span></td>
         <td><?= $m['suppressed'] ? '<span class="ml-pill ml-pill-red">Désinscrit</span>' : '<span class="ml-pill ml-pill-green">Autorisée</span>' ?></td>
@@ -155,7 +178,7 @@ if ($key === ''): ?>
           </form>
         </td>
       </tr>
-    <?php endforeach; if (!$members): ?><tr><td colspan="5" class="ml-muted" style="padding:18px;">Aucune personne dans cette liste.</td></tr><?php endif; ?>
+    <?php endforeach; if (!$members): ?><tr><td colspan="6" class="ml-muted" style="padding:18px;">Aucune personne dans cette liste.</td></tr><?php endif; ?>
     </tbody></table></div>
   </div>
 
@@ -191,4 +214,17 @@ if ($key === ''): ?>
     <?php endif; ?>
   </div>
 <?php endif; ?>
+<script>
+(function () {
+  var all = document.getElementById('moveAll'), cnt = document.getElementById('moveCount');
+  if (!all) return;
+  var boxes = function () { return Array.prototype.slice.call(document.querySelectorAll('input.mv')); };
+  var upd = function () { cnt.textContent = boxes().filter(function (b) { return b.checked; }).length; };
+  all.addEventListener('change', function () { boxes().forEach(function (b) { b.checked = all.checked; }); upd(); });
+  document.addEventListener('change', function (e) { if (e.target.classList && e.target.classList.contains('mv')) upd(); });
+  document.getElementById('moveForm').addEventListener('submit', function (e) {
+    if (!boxes().some(function (b) { return b.checked; })) { e.preventDefault(); alert('Cochez au moins une personne.'); }
+  });
+})();
+</script>
 <?php mailing_page_end();
