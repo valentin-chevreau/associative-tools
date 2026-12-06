@@ -63,6 +63,17 @@ if ($ready && $_SERVER['REQUEST_METHOD'] === 'POST') {
             audit_log('mailing', 'update', 'contact', null, $email, ['list' => $pk]);
             mailing_flash('Fiche mise à jour (nom et téléphone valent pour toutes les listes).');
         }
+    } elseif ($action === 'set_kind' && in_array((string)($_POST['kind'] ?? ''), ['contact', 'benevole'], true)) {
+        $sel = array_values(array_filter((array)($_POST['emails'] ?? []), 'is_string'));
+        $kind = (string)$_POST['kind'];
+        if (!$sel) mailing_flash('Cochez au moins une personne.', 'err');
+        elseif (!mailing_has_contact_flag($pdo)) mailing_flash("Migration 008 à exécuter d'abord.", 'err');
+        else {
+            $r = mailing_set_kind($pdo, $sel, $kind);
+            audit_log('mailing', 'update', 'contact', null, $kind === 'contact' ? 'Passage en contact' : 'Passage en bénévole', ['count' => $r['done'], 'kind' => $kind]);
+            mailing_flash($r['done'] . ' personne' . ($r['done'] > 1 ? 's' : '') . ($kind === 'contact' ? ' passée' : ' passée') . ($r['done'] > 1 ? 's' : '') . ' en ' . ($kind === 'contact' ? 'contact (mailing seulement)' : 'bénévole (planning)') . '.'
+                . ($r['skipped'] ? ' ' . $r['skipped'] . ' ignorée' . ($r['skipped'] > 1 ? 's' : '') . ' (compte avec accès ou fiche introuvable).' : ''), $r['done'] ? 'ok' : 'err');
+        }
     } elseif ($action === 'move' && isset($audiences[$pk])) {
         $to = (string)($_POST['to'] ?? '');
         $sel = array_values(array_filter((array)($_POST['emails'] ?? []), 'is_string'));
@@ -167,13 +178,18 @@ if ($key === ''): ?>
       </select>
       <button name="mode" value="move" class="tu-btn tu-btn-p tu-btn-sm" data-ico="arrow-down">Déplacer</button>
       <button name="mode" value="copy" class="tu-btn tu-btn-s tu-btn-sm" data-ico="copy">Copier</button>
+      <span style="flex:1"></span>
+      <button type="submit" formnovalidate name="action" value="set_kind" onclick="this.form.kind.value='contact'; return confirmKind(this.form, 'contact');" class="tu-btn tu-btn-s tu-btn-sm" title="Ces personnes ne seront plus des bénévoles du planning : plus de message de bienvenue, hors de la liste Bénévoles. Rien n'est supprimé.">Passer en contact</button>
+      <button type="submit" formnovalidate name="action" value="set_kind" onclick="this.form.kind.value='benevole'; return confirmKind(this.form, 'benevole');" class="tu-btn tu-btn-s tu-btn-sm">Passer en bénévole</button>
+      <input type="hidden" name="kind" value="">
     </form>
-    <table class="tu-tbl"><thead><tr><th style="width:34px;"><input type="checkbox" id="moveAll" aria-label="Tout sélectionner"></th><th>Nom</th><th>E-mail</th><th>Téléphone</th><th>Origine</th><th>Newsletter</th><th></th></tr></thead><tbody>
+    <table class="tu-tbl"><thead><tr><th style="width:34px;"><input type="checkbox" id="moveAll" aria-label="Tout sélectionner"></th><th>Nom</th><th>E-mail</th><th>Téléphone</th><th>Type</th><th>Origine</th><th>Newsletter</th><th></th></tr></thead><tbody>
     <?php foreach ($members as $m): ?>
       <tr>
         <td><input type="checkbox" class="mv" name="emails[]" value="<?= $h($m['email']) ?>" form="moveForm" aria-label="Sélectionner <?= $h($m['email']) ?>"></td>
         <td><?= $h($m['name']) ?></td><td><?= $h($m['email']) ?></td>
         <td style="white-space:nowrap;"><?= $m['phone'] !== '' ? '<a href="tel:' . $h(preg_replace('/[^\d+]/', '', $m['phone'])) . '" style="color:inherit;">' . $h($m['phone']) . '</a>' : '<span class="ml-muted">—</span>' ?></td>
+        <td><?php $tl = ['compte' => ['Compte', 'ml-pill-green'], 'benevole' => ['Bénévole', ''], 'contact' => ['Contact', '']][$m['type']] ?? null; echo $tl ? '<span class="ml-pill ' . $tl[1] . '">' . $h($tl[0]) . '</span>' : '<span class="ml-muted">—</span>'; ?></td>
         <td><span class="ml-pill"><?= $m['origin'] === 'manuel' ? 'Ajouté ici' : $h($a['source']) ?></span></td>
         <td><?= $m['suppressed'] ? '<span class="ml-pill ml-pill-red">Désinscrit</span>' : '<span class="ml-pill ml-pill-green">Autorisée</span>' ?></td>
         <td style="text-align:right;white-space:nowrap;">
@@ -189,7 +205,7 @@ if ($key === ''): ?>
           <button type="button" class="tu-btn tu-btn-s tu-btn-sm" data-ico="pencil" onclick="editContact(this)" data-email="<?= $h($m['email']) ?>" data-name="<?= $h($m['name']) ?>" data-phone="<?= $h($m['phone']) ?>" aria-label="Modifier la fiche"></button>
         </td>
       </tr>
-    <?php endforeach; if (!$members): ?><tr><td colspan="7" class="ml-muted" style="padding:18px;">Aucune personne dans cette liste.</td></tr><?php endif; ?>
+    <?php endforeach; if (!$members): ?><tr><td colspan="8" class="ml-muted" style="padding:18px;">Aucune personne dans cette liste.</td></tr><?php endif; ?>
     </tbody></table></div>
   </div>
 
@@ -236,6 +252,13 @@ if ($key === ''): ?>
   </form>
 </dialog>
 <script>
+function confirmKind(form, kind) {
+  var n = form.querySelectorAll('input.mv:checked, input.mv[form="moveForm"]:checked').length || document.querySelectorAll('input.mv:checked').length;
+  if (!n) { alert('Cochez au moins une personne.'); return false; }
+  return confirm(kind === 'contact'
+    ? n + ' personne(s) passeront en « contact » : elles restent dans leurs listes mais ne seront plus bénévoles du planning (ni message de bienvenue). Rien n\'est supprimé. Continuer ?'
+    : n + ' personne(s) redeviendront bénévoles du planning. Continuer ?');
+}
 function editContact(b) {
   document.getElementById('edEmail').value = b.dataset.email;
   document.getElementById('edTitle').textContent = b.dataset.email;

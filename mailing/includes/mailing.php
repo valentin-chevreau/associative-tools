@@ -134,7 +134,7 @@ function mailing_source_rows(PDO $pdo, string $key): array {
     switch ($key) {
         case 'benevoles':
             $sql = "SELECT email, TRIM(CONCAT(first_name, ' ', last_name)) AS name FROM users
-                    WHERE is_active = 1 AND deleted_at IS NULL AND email IS NOT NULL AND email <> ''";
+                    WHERE is_active = 1 " . (mailing_has_contact_flag($pdo) ? 'AND is_contact = 0 ' : '') . "AND deleted_at IS NULL AND email IS NOT NULL AND email <> ''";
             $st = $pdo->query($sql);
             break;
         case 'adherents':
@@ -583,7 +583,7 @@ function mailing_migration_notice(): void {
 
 /**
  * Membres d'une liste, dédoublonnés, avec leur choix de newsletter.
- * @return list<array{email:string,name:string,phone:string,origin:string,suppressed:bool}>
+ * @return list<array{email:string,name:string,phone:string,type:string,origin:string,suppressed:bool}>
  */
 function mailing_members(PDO $pdo, string $key): array {
     $suppressed = mailing_suppressed($pdo);
@@ -594,8 +594,8 @@ function mailing_members(PDO $pdo, string $key): array {
         if (!filter_var($addr, FILTER_VALIDATE_EMAIL) || strlen($addr) > 190) continue;
         // Un ajout manuel prime sur la source : on le garde pour pouvoir le supprimer.
         if (isset($seen[$addr]) && $origin !== 'manuel') continue;
-        $card = $cards[$addr] ?? ['name' => '', 'phone' => ''];
-        $seen[$addr] = ['email' => $addr, 'name' => $card['name'] !== '' ? $card['name'] : trim($name), 'phone' => $card['phone'], 'origin' => $origin, 'suppressed' => isset($suppressed[$addr])];
+        $card = $cards[$addr] ?? ['name' => '', 'phone' => '', 'type' => '', 'id' => 0];
+        $seen[$addr] = ['email' => $addr, 'name' => $card['name'] !== '' ? $card['name'] : trim($name), 'phone' => $card['phone'], 'type' => $card['type'], 'origin' => $origin, 'suppressed' => isset($suppressed[$addr])];
     }
     $members = array_values($seen);
     usort($members, static fn(array $a, array $b): int => strcasecmp($a['name'] !== '' ? $a['name'] : $a['email'], $b['name'] !== '' ? $b['name'] : $b['email']));
@@ -639,34 +639,85 @@ function mailing_phone_clean(string $raw): string {
     return ($digits >= 7 && $digits <= 15) ? mb_substr($p, 0, 30) : '';
 }
 
-/**
- * Enregistre la fiche d'une personne (commune à toutes les listes). $overwrite = false : ne remplace pas une valeur
- * déjà connue par une valeur vide ; true : remplace (modification depuis la fiche).
- * Sans effet tant que la migration 008 n'est pas passée.
- */
-function mailing_contact_save(PDO $pdo, string $email, string $name, string $phone, bool $overwrite): void {
-    $email = mb_strtolower(trim($email));
-    $name = mb_substr(trim($name), 0, 190);
-    $phone = mailing_phone_clean($phone);
-    try {
-        if ($overwrite) {
-            $pdo->prepare("INSERT INTO mailing_contacts (email, name, phone) VALUES (?, ?, ?)
-                ON DUPLICATE KEY UPDATE name = VALUES(name), phone = VALUES(phone)")->execute([$email, $name, $phone]);
-        } else {
-            $pdo->prepare("INSERT INTO mailing_contacts (email, name, phone) VALUES (?, ?, ?)
-                ON DUPLICATE KEY UPDATE name = IF(VALUES(name) <> '', VALUES(name), name), phone = IF(VALUES(phone) <> '', VALUES(phone), phone)")
-                ->execute([$email, $name, $phone]);
-        }
-    } catch (Throwable) { /* migration 008 pas encore exécutée */ }
+/** La colonne users.is_contact existe-t-elle (migration 008) ? */
+function mailing_has_contact_flag(PDO $pdo): bool {
+    static $has = null;
+    if ($has === null) {
+        try { $has = (bool)$pdo->query("SHOW COLUMNS FROM users LIKE 'is_contact'")->fetchColumn(); }
+        catch (Throwable) { $has = false; }
+    }
+    return $has;
 }
 
-/** @return array<string,array{name:string,phone:string}> fiches par adresse (minuscules) */
+/** Découpe « Prénom Nom » en [prénom, nom]. @return array{0:string,1:string} */
+function mailing_split_name(string $name): array {
+    $name = trim((string)preg_replace('/\s+/u', ' ', $name));
+    if ($name === '') return ['', ''];
+    $p = explode(' ', $name, 2);
+    return [mb_substr($p[0], 0, 100), mb_substr($p[1] ?? '', 0, 100)];
+}
+
+/**
+ * Enregistre la fiche d'une personne : c'est la table des utilisateurs, source unique des personnes de la suite.
+ * Une adresse inconnue crée une personne de type « contact » (is_contact = 1 : sans accès, hors bénévoles du planning).
+ * $overwrite = false : ne remplace pas une valeur connue par une valeur vide ; true : remplace (modification depuis la fiche).
+ */
+function mailing_contact_save(PDO $pdo, string $email, string $name, string $phone, bool $overwrite): void {
+    if (!mailing_has_contact_flag($pdo)) return;   // migration 008 pas encore exécutée
+    $email = mb_strtolower(trim($email));
+    [$first, $last] = mailing_split_name($name);
+    $phone = mailing_phone_clean($phone);
+    $st = $pdo->prepare("SELECT id, first_name, last_name, phone FROM users WHERE LOWER(email) = ? AND deleted_at IS NULL ORDER BY is_active DESC, id LIMIT 1");
+    $st->execute([$email]);
+    $u = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$u) {
+        if ($first === '') { $first = mb_substr((string)strstr($email, '@', true), 0, 100); }
+        $pdo->prepare("INSERT INTO users (first_name, last_name, email, phone, presence_status, is_active, is_contact) VALUES (?, ?, ?, ?, 'permanent', 1, 1)")
+            ->execute([$first, $last, $email, $phone !== '' ? $phone : null]);
+        return;
+    }
+    $newFirst = $u['first_name']; $newLast = $u['last_name']; $newPhone = $u['phone'];
+    if ($first !== '' && ($overwrite || trim((string)$u['first_name'] . (string)$u['last_name']) === '')) { $newFirst = $first; $newLast = $last; }
+    if ($overwrite) $newPhone = $phone !== '' ? $phone : null;
+    elseif ($phone !== '' && trim((string)$u['phone']) === '') $newPhone = $phone;
+    $pdo->prepare("UPDATE users SET first_name = ?, last_name = ?, phone = ? WHERE id = ?")->execute([$newFirst, $newLast, $newPhone, $u['id']]);
+}
+
+/**
+ * Fiches par adresse (minuscules) : nom, téléphone et type de personne.
+ * type : 'compte' (a un accès), 'benevole' (planning, sans accès), 'contact' (mailing seulement).
+ * @return array<string,array{name:string,phone:string,type:string,id:int}>
+ */
 function mailing_contact_cards(PDO $pdo): array {
-    try {
-        $out = [];
-        foreach ($pdo->query("SELECT email, name, phone FROM mailing_contacts")->fetchAll(PDO::FETCH_ASSOC) as $r) $out[(string)$r['email']] = ['name' => (string)$r['name'], 'phone' => (string)$r['phone']];
-        return $out;
-    } catch (Throwable) { return []; }
+    $out = [];
+    if (!mailing_has_contact_flag($pdo)) return $out;
+    foreach ($pdo->query("SELECT id, email, TRIM(CONCAT(first_name, ' ', last_name)) AS name, phone, role, is_contact FROM users
+            WHERE deleted_at IS NULL AND email IS NOT NULL AND email <> '' ORDER BY is_active ASC, id DESC")->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $type = $r['role'] !== null && $r['role'] !== '' ? 'compte' : ((int)$r['is_contact'] === 1 ? 'contact' : 'benevole');
+        foreach (preg_split('/[;,\s]+/', mb_strtolower((string)$r['email']), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $addr) {
+            $out[$addr] = ['name' => (string)$r['name'], 'phone' => (string)($r['phone'] ?? ''), 'type' => $type, 'id' => (int)$r['id']];
+        }
+    }
+    return $out;
+}
+
+/**
+ * Change le type de personnes : « contact » (mailing seulement) ↔ « bénévole » (planning). Aucune ligne n'est supprimée ni
+ * désactivée : la personne garde son historique. Les personnes avec un accès (compte) ne sont jamais converties.
+ * @param list<string> $emails
+ * @return array{done:int,skipped:int}
+ */
+function mailing_set_kind(PDO $pdo, array $emails, string $kind): array {
+    $res = ['done' => 0, 'skipped' => 0];
+    $cards = mailing_contact_cards($pdo);
+    $flag = $kind === 'contact' ? 1 : 0;
+    foreach (array_unique(array_map(static fn($e) => mb_strtolower(trim((string)$e)), $emails)) as $e) {
+        $c = $cards[$e] ?? null;
+        if (!$c || $c['type'] === 'compte') { $res['skipped']++; continue; }
+        $pdo->prepare("UPDATE users SET is_contact = ? WHERE id = ?")->execute([$flag, $c['id']]);
+        $res['done']++;
+    }
+    return $res;
 }
 
 /**

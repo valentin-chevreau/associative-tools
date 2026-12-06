@@ -226,7 +226,7 @@ if ($seededBureauId !== null) {
 $volunteers = $pdo->query("
     SELECT id, first_name, last_name, member_function
     FROM users
-    WHERE is_active = 1
+    WHERE is_active = 1 AND is_contact = 0
     ORDER BY last_name ASC, first_name ASC
 ")->fetchAll(PDO::FETCH_ASSOC);
 

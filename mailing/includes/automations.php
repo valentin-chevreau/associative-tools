@@ -9,7 +9,7 @@ declare(strict_types=1);
  * Le cron (mailing/cron/send_queue.php) appelle mailing_auto_run() à chaque passage.
  * Un journal (mailing_auto_log, type « r<id> ») empêche tout double envoi pour le même fait.
  *
- * Variables utilisables dans le sujet et les textes : {prenom} {evenement} {date} {horaires} {planning_url} {cancel_url} (lien de désinscription du créneau en un clic).
+ * Variables utilisables dans le sujet et les textes : {prenom} {evenement} {date} {horaires} {planning_url}.
  * Toutes les heures sont calculées dans le fuseau de l'association (MAILING_TZ), quel que soit celui du serveur.
  */
 
@@ -24,19 +24,17 @@ function mailing_now(): DateTimeImmutable {
 /** @return array<string,array<string,mixed>> */
 function mailing_trigger_defs(): array {
     $planningBtn = ['type' => 'button', 'label' => 'Ouvrir le planning', 'url' => '{planning_url}'];
-    $cancelBtn   = ['type' => 'button', 'label' => 'Je ne peux pas venir', 'url' => '{cancel_url}', 'variant' => 'ghost'];
     return [
         'before_slot' => [
             'label' => 'Avant un créneau', 'channel' => 'planning', 'delay' => true, 'hour' => true, 'filters' => true,
             'desc' => "Un rappel envoyé aux bénévoles inscrits, quelques jours (ou la veille) avant leur créneau.",
             'name' => 'Rappel avant un créneau', 'delay_default' => 1, 'hour_default' => 18,
-            'vars' => '{prenom}, {evenement}, {date}, {horaires}, {planning_url}, {cancel_url}',
+            'vars' => '{prenom}, {evenement}, {date}, {horaires}, {planning_url}',
             'subject' => 'Demain : {evenement}',
             'blocks' => [
                 ['type' => 'title', 'text' => 'Rendez-vous bientôt !'],
-                ['type' => 'text', 'text' => "Bonjour {prenom},\n\nPetit rappel : vous êtes inscrit(e) à **{evenement}**, {date}, {horaires}.\n\nSi vous ne pouvez finalement pas venir, un clic suffit pour libérer votre place.\n\nMerci pour votre engagement !"],
+                ['type' => 'text', 'text' => "Bonjour {prenom},\n\nPetit rappel : vous êtes inscrit(e) à **{evenement}**, {date}, {horaires}.\n\nSi vous ne pouvez finalement pas venir, merci de vous désinscrire du créneau sur le planning pour libérer votre place.\n\nMerci pour votre engagement !"],
                 $planningBtn,
-                $cancelBtn,
             ],
         ],
         'after_slot' => [
@@ -55,13 +53,12 @@ function mailing_trigger_defs(): array {
             'label' => "À l'inscription", 'channel' => 'planning', 'delay' => false, 'hour' => false, 'filters' => true,
             'desc' => "Une confirmation envoyée tout de suite quand un bénévole s'inscrit à un créneau.",
             'name' => "Confirmation d'inscription", 'delay_default' => 0, 'hour_default' => 0,
-            'vars' => '{prenom}, {evenement}, {date}, {horaires}, {planning_url}, {cancel_url}',
+            'vars' => '{prenom}, {evenement}, {date}, {horaires}, {planning_url}',
             'subject' => 'Inscription confirmée : {evenement}',
             'blocks' => [
                 ['type' => 'title', 'text' => 'Votre inscription est confirmée'],
-                ['type' => 'text', 'text' => "Bonjour {prenom},\n\nVous êtes bien inscrit(e) à **{evenement}**, {date}, {horaires}.\n\nSi vous avez un empêchement, un clic suffit pour vous désinscrire."],
+                ['type' => 'text', 'text' => "Bonjour {prenom},\n\nVous êtes bien inscrit(e) à **{evenement}**, {date}, {horaires}.\n\nSi vous avez un empêchement, merci de vous désinscrire depuis le planning."],
                 $planningBtn,
-                $cancelBtn,
             ],
         ],
         'new_volunteer' => [
@@ -95,7 +92,7 @@ function mailing_trigger_sample_vars(string $trigger, string $firstName): array 
     [$dow, $dm] = mailing_fr_date(strtotime('+1 day 09:00'));
     $v = ['prenom' => $firstName, 'planning_url' => $site . '/planning/events.php'];
     if (mailing_trigger_defs()[$trigger]['filters'] ?? false) {
-        $v += ['evenement' => 'Chargement du convoi', 'date' => $dow . ' ' . $dm, 'horaires' => 'de 9h à 12h', 'cancel_url' => $site . '/mailing/slot_cancel.php'];
+        $v += ['evenement' => 'Chargement du convoi', 'date' => $dow . ' ' . $dm, 'horaires' => 'de 9h à 12h'];
     }
     return $v;
 }
@@ -188,7 +185,7 @@ function mailing_rule_set_enabled(PDO $pdo, int $id, bool $on, string $siteUrl):
     $st->execute([$id]);
     if ($st->fetchColumn() === 'new_volunteer') {
         $pdo->prepare("INSERT IGNORE INTO mailing_auto_log (type, ref, email, status)
-            SELECT ?, CONCAT('user:', id), COALESCE(email, ''), 'skipped' FROM users WHERE is_active = 1 AND deleted_at IS NULL")->execute(['r' . $id]);
+            SELECT ?, CONCAT('user:', id), COALESCE(email, ''), 'skipped' FROM users WHERE is_active = 1 AND is_contact = 0 AND deleted_at IS NULL")->execute(['r' . $id]);
     }
 }
 
@@ -278,7 +275,7 @@ function mailing_rule_due(PDO $pdo, array $rule, string $siteUrl, int $limit = 5
 
     if ($trigger === 'new_volunteer') {
         $st = $pdo->prepare("SELECT u.id, u.first_name, u.email FROM users u
-            WHERE u.is_active = 1 AND u.deleted_at IS NULL
+            WHERE u.is_active = 1 AND u.is_contact = 0 AND u.deleted_at IS NULL
               AND NOT EXISTS (SELECT 1 FROM mailing_auto_log l WHERE l.type = ? AND l.ref = CONCAT('user:', u.id) AND l.status <> 'retry')
             ORDER BY u.id LIMIT $limit");
         $st->execute([$logType]);
@@ -318,7 +315,7 @@ function mailing_rule_due(PDO $pdo, array $rule, string $siteUrl, int $limit = 5
     }
     $refSql = $trigger === 'on_registration' ? "CONCAT('slot:', r.event_id, ':', COALESCE(r.slot_id, 0), ':', r.volunteer_id)" : "CONCAT('reg:', r.id)";
     // L'argument du journal passe en premier dans la requête (NOT EXISTS), puis les conditions de date et les filtres.
-    $sql = "SELECT r.id AS reg_id, r.volunteer_id AS vol_id, $refSql AS ref, u.first_name, u.email, e.title, $when AS st, COALESCE(s.end_datetime, e.end_datetime) AS en
+    $sql = "SELECT r.id AS reg_id, $refSql AS ref, u.first_name, u.email, e.title, $when AS st, COALESCE(s.end_datetime, e.end_datetime) AS en
         FROM planning_event_registrations r
         JOIN planning_events e ON e.id = r.event_id AND e.is_cancelled = 0
         JOIN users u ON u.id = r.volunteer_id AND u.is_active = 1 AND u.deleted_at IS NULL
@@ -340,8 +337,7 @@ function mailing_rule_due(PDO $pdo, array $rule, string $siteUrl, int $limit = 5
         [$dow, $dm] = mailing_fr_date($ts);
         $out[] = ['ref' => (string)$r['ref'], 'email' => (string)$r['email'], 'vars' => [
             'prenom' => trim((string)$r['first_name']), 'evenement' => (string)$r['title'],
-            'date' => $dow . ' ' . $dm, 'horaires' => mailing_fr_hours($ts, $te), 'planning_url' => $planning,
-            'cancel_url' => mailing_slot_cancel_url($siteUrl, (int)$r['reg_id'], (int)$r['vol_id'])]];
+            'date' => $dow . ' ' . $dm, 'horaires' => mailing_fr_hours($ts, $te), 'planning_url' => $planning]];
     }
     return $out;
 }
@@ -358,9 +354,6 @@ function mailing_auto_run(PDO $pdo, int $limit): array {
         ON DUPLICATE KEY UPDATE email = VALUES(email), token = VALUES(token), status = VALUES(status),
             attempts = attempts + 1, error = VALUES(error), sent_at = VALUES(sent_at)");
     $defs = mailing_trigger_defs();
-    require_once __DIR__ . '/delivery.php';
-    $track  = mailing_delivery_ready($pdo);
-    $setMid = $track ? $pdo->prepare("UPDATE mailing_auto_log SET message_id = ?, delivery_status = NULL, delivery_detail = NULL, delivery_at = NULL WHERE type = ? AND ref = ?") : null;
 
     foreach (mailing_rules_list($pdo) as $rule) {
         if ($limit <= 0) break;
@@ -377,13 +370,11 @@ function mailing_auto_run(PDO $pdo, int $limit): array {
             $token = bin2hex(random_bytes(16));
             $m = mailing_auto_build($rule['subject'], $rule['blocks'], $item['vars'], $rule['site_url'], $token);
             $url = mailing_unsubscribe_url($rule['site_url'], $token);
-            $mid = suite_mail_new_message_id($def['channel']);   // retrouvé dans le journal Postfix : suivi de remise
             $err = suite_mail_send($email, $m['subject'], $m['text'], $m['html'], [], $def['channel'],
-                ['List-Unsubscribe' => '<' . $url . '>', 'List-Unsubscribe-Post' => 'List-Unsubscribe=One-Click', 'Message-ID' => $mid]);
+                ['List-Unsubscribe' => '<' . $url . '>', 'List-Unsubscribe-Post' => 'List-Unsubscribe=One-Click']);
             $limit--;
             if ($err === null) {
                 $log->execute([$type, $item['ref'], $email, $token, 'sent', 1, null, 'sent']);
-                if ($track) $setMid->execute([$mid, $type, $item['ref']]);
                 $res['sent']++;
             } else {
                 $prev = $pdo->prepare("SELECT attempts FROM mailing_auto_log WHERE type = ? AND ref = ?");

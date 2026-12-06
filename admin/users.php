@@ -223,6 +223,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $search    = trim($_GET['q'] ?? '');
 $fStatus   = trim($_GET['status'] ?? ''); // '' | 'permanent' | 'temporaire'
 $fActive   = trim($_GET['active'] ?? ''); // '' | '1' | '0'
+$fType     = trim($_GET['type'] ?? '');   // '' = personnes (hors contacts) | 'contact' | 'all'
 
 $sql = "SELECT id, first_name, last_name, email, phone, access_code, role, member_function, presence_status,
                code_created_at, last_login_at, is_active
@@ -235,6 +236,8 @@ if ($search !== '') {
 }
 if ($fStatus !== '') { $sql .= " AND presence_status = ?"; $params[] = $fStatus; }
 if ($fActive !== '') { $sql .= " AND is_active = ?"; $params[] = (int)$fActive; }
+if ($fType === 'contact') $sql .= " AND is_contact = 1";
+elseif ($fType !== 'all')  $sql .= " AND is_contact = 0";
 $sql .= " ORDER BY is_active DESC, (role IS NOT NULL) DESC, last_name, first_name";
 $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
@@ -348,6 +351,14 @@ suite_nav_render('users', '');
           <option value="">Tous</option>
           <option value="1" <?= $fActive==='1'?'selected':'' ?>>Actifs</option>
           <option value="0" <?= $fActive==='0'?'selected':'' ?>>Désactivés</option>
+        </select>
+      </div>
+      <div class="tu-form-field" style="min-width:160px;">
+        <span class="tu-lbl">Type</span>
+        <select name="type" class="tu-input">
+          <option value="">Personnes</option>
+          <option value="contact" <?= $fType==='contact'?'selected':'' ?>>Contacts (mailing seul)</option>
+          <option value="all" <?= $fType==='all'?'selected':'' ?>>Tous</option>
         </select>
       </div>
       <button type="submit" class="tu-btn tu-btn-p">Filtrer</button>
