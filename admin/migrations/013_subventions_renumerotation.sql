@@ -4,10 +4,10 @@
 DROP TEMPORARY TABLE IF EXISTS tmp_renum;
 CREATE TEMPORARY TABLE tmp_renum AS
 SELECT s.id, s.annee, s.numero AS ancien,
-       (SELECT COALESCE(MAX(CAST(SUBSTRING(x.numero, 10) AS UNSIGNED)), 0) FROM subventions x WHERE x.numero LIKE CONCAT('SUB-', s.annee, '-%')) AS base,
-       (SELECT COUNT(*) FROM subventions y WHERE y.annee = s.annee AND y.numero REGEXP '^SUB-[0-9]{4}-[0-9]+$' AND SUBSTRING(y.numero, 5, 4) <> CAST(y.annee AS CHAR) AND y.id <= s.id) AS rang
+       (SELECT COALESCE(MAX(CAST(SUBSTRING(x.numero, 10) AS UNSIGNED)), 0) FROM subventions x WHERE x.numero REGEXP '^SUB-[0-9]{4}-[0-9]+$' AND CAST(SUBSTRING(x.numero, 5, 4) AS UNSIGNED) = s.annee) AS base,
+       (SELECT COUNT(*) FROM subventions y WHERE y.annee = s.annee AND y.numero REGEXP '^SUB-[0-9]{4}-[0-9]+$' AND CAST(SUBSTRING(y.numero, 5, 4) AS UNSIGNED) <> y.annee AND y.id <= s.id) AS rang
 FROM subventions s
-WHERE s.numero REGEXP '^SUB-[0-9]{4}-[0-9]+$' AND SUBSTRING(s.numero, 5, 4) <> CAST(s.annee AS CHAR);
+WHERE s.numero REGEXP '^SUB-[0-9]{4}-[0-9]+$' AND CAST(SUBSTRING(s.numero, 5, 4) AS UNSIGNED) <> s.annee;
 
 INSERT INTO subventions_historique (subvention_id, action, auteur, commentaire, modifie_par)
 SELECT id, 'renumerotation', 'migration', CONCAT('Numéro ', ancien, ' → SUB-', annee, '-', LPAD(base + rang, 3, '0'), ' (année demandée ', annee, ')'), 'admin'
