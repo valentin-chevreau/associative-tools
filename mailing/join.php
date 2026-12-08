@@ -58,6 +58,7 @@ $tok = join_token(time());
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
+  <?= suite_pwa_head() ?>
   <title>Restons en contact — Touraine-Ukraine</title>
   <style>
     * { box-sizing: border-box; }

@@ -250,13 +250,24 @@ if (!function_exists('suite_css_v')) {
 }
 
 if (!function_exists('suite_pwa_head')) {
-    /** Balises pour l'installation sur l'écran d'accueil (iOS/Android). */
+    /**
+     * Balises pour l'installation sur l'écran d'accueil (iOS/Android) : icône, manifeste, titre court.
+     * Les icônes sont des fichiers statiques (assets/icons/) : lisibles même sans session, comme le fait Safari.
+     */
     function suite_pwa_head(): string {
+        $base = function_exists('suite_base') ? suite_base() : '/tools';
+        $e = static fn(string $s): string => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
+        $f = dirname(__DIR__) . '/assets/icons/apple-touch-icon.png';
+        $v = is_file($f) ? '?v=' . (int)filemtime($f) : '';
         return '<meta name="apple-mobile-web-app-capable" content="yes">'
              . '<meta name="mobile-web-app-capable" content="yes">'
              . '<meta name="apple-mobile-web-app-title" content="Touraine-Ukraine">'
              . '<meta name="apple-mobile-web-app-status-bar-style" content="default">'
-             . '<meta name="theme-color" content="#0f172a">';
+             . '<meta name="application-name" content="Touraine-Ukraine">'
+             . '<meta name="theme-color" content="#1a1510">'
+             . '<link rel="manifest" href="' . $e($base) . '/manifest.php">'
+             . '<link rel="apple-touch-icon" sizes="180x180" href="' . $e($base) . '/assets/icons/apple-touch-icon.png' . $v . '">'
+             . '<link rel="icon" type="image/png" sizes="32x32" href="' . $e($base) . '/assets/icons/favicon-32.png' . $v . '">';
     }
 }
 
