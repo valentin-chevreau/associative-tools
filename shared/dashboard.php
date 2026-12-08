@@ -138,6 +138,25 @@ if (!function_exists('dash_a_traiter')) {
                     'href'  => $base . '/subventions/index.php?statut=brouillon',
                 ];
             }
+            // Dossiers déposés sans réponse depuis plus de 60 jours
+            $n = (int)$pdo->query("SELECT COUNT(*) FROM subventions WHERE statut IN ('deposee','en_cours') AND date_reponse IS NULL AND date_depot IS NOT NULL AND date_depot < (CURDATE() - INTERVAL 60 DAY)")->fetchColumn();
+            if ($n > 0) {
+                $out[] = [
+                    'label' => $n . ($n > 1 ? ' demandes de subvention sans réponse depuis plus de 2 mois' : ' demande de subvention sans réponse depuis plus de 2 mois'),
+                    'hint'  => 'Subventions',
+                    'href'  => $base . '/subventions/index.php',
+                ];
+            }
+
+            // Subventions accordées, pas encore versées
+            $n = (int)$pdo->query("SELECT COUNT(*) FROM subventions WHERE statut = 'accordee' AND date_versement IS NULL")->fetchColumn();
+            if ($n > 0) {
+                $out[] = [
+                    'label' => $n . ($n > 1 ? ' subventions accordées en attente de versement' : ' subvention accordée en attente de versement'),
+                    'hint'  => 'Subventions',
+                    'href'  => $base . '/subventions/index.php?statut=accordee',
+                ];
+            }
         }
 
         return $out;
