@@ -148,6 +148,28 @@ if (!function_exists('dash_a_traiter')) {
                 ];
             }
 
+            // Complément demandé par un financeur
+            $n = (int)$pdo->query("SELECT COUNT(*) FROM subventions WHERE statut = 'complement'")->fetchColumn();
+            if ($n > 0) {
+                $out[] = [
+                    'label' => $n . ($n > 1 ? ' dossiers de subvention avec complément demandé' : ' dossier de subvention avec complément demandé'),
+                    'hint'  => 'Subventions',
+                    'href'  => $base . '/subventions/index.php?statut=complement',
+                ];
+            }
+
+            // Échéances dépassées ou à moins de 14 jours (dossiers encore ouverts)
+            try {
+                $n = (int)$pdo->query("SELECT COUNT(*) FROM subventions WHERE statut IN ('brouillon','deposee','en_cours','complement') AND date_echeance IS NOT NULL AND date_echeance <= (CURDATE() + INTERVAL 14 DAY)")->fetchColumn();
+                if ($n > 0) {
+                    $out[] = [
+                        'label' => $n . ($n > 1 ? ' subventions avec une échéance dépassée ou proche' : ' subvention avec une échéance dépassée ou proche'),
+                        'hint'  => 'Subventions',
+                        'href'  => $base . '/subventions/index.php',
+                    ];
+                }
+            } catch (Throwable $e) { /* migration 016 pas encore appliquée */ }
+
             // Subventions accordées, pas encore versées
             $n = (int)$pdo->query("SELECT COUNT(*) FROM subventions WHERE statut = 'accordee' AND date_versement IS NULL")->fetchColumn();
             if ($n > 0) {
