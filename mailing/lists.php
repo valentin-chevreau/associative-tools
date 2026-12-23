@@ -190,7 +190,7 @@ if ($key === ''): ?>
       <tr>
         <td><input type="checkbox" class="mv" name="emails[]" value="<?= $h($m['email']) ?>" form="moveForm" aria-label="Sélectionner <?= $h($m['email']) ?>"></td>
         <td><?= $h($m['name']) ?></td><td><?= $h($m['email']) ?></td>
-        <td style="white-space:nowrap;"><?= $m['phone'] !== '' ? '<a href="tel:' . $h(preg_replace('/[^\d+]/', '', $m['phone'])) . '" style="color:inherit;">' . $h($m['phone']) . '</a>' : '<span class="ml-muted">—</span>' ?></td>
+        <td style="white-space:nowrap;"><?= (string)($m['phone'] ?? '') !== '' ? '<a href="tel:' . $h(preg_replace('/[^\d+]/', '', (string)$m['phone'])) . '" style="color:inherit;">' . $h((string)$m['phone']) . '</a>' : '<span class="ml-muted">—</span>' ?></td>
         <td><?php $tl = ['compte' => ['Compte', 'ml-pill-green'], 'benevole' => ['Bénévole', ''], 'contact' => ['Contact', '']][$m['type']] ?? null; echo $tl ? '<span class="ml-pill ' . $tl[1] . '">' . $h($tl[0]) . '</span>' : '<span class="ml-muted">—</span>'; ?></td>
         <td><span class="ml-pill"><?= $m['origin'] === 'manuel' ? 'Ajouté ici' : $h($a['source']) ?></span></td>
         <td><?= $m['suppressed'] ? '<span class="ml-pill ml-pill-red">Désinscrit</span>' : '<span class="ml-pill ml-pill-green">Autorisée</span>' ?></td>
