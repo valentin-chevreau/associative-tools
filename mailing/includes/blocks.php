@@ -277,7 +277,7 @@ function mailing_render_html(array $c, string $unsubUrl, string $base): string {
         . '<tr><td style="background:#ffffff;border-radius:18px;border:1px solid #e8ddd0;border-top:5px solid #d4732a;padding:28px 28px 16px;">' . $body . '</td></tr>'
         . '<tr><td style="padding:20px 8px 0;font-size:12px;line-height:1.6;color:#a89880;text-align:center;">'
         . '<div style="font-weight:700;color:#6b5c47;">' . $e(suite_org_label()) . ($site !== '' ? ' &middot; ' . $site : '') . '</div>'
-        . '<div style="margin-top:6px;">Vous recevez ce message car vous êtes en lien avec l\'association.<br>'
+        . '<div style="margin-top:6px;">Vous recevez ce message car vous êtes en lien avec l\'association. Nous mesurons les ouvertures et les clics de nos e-mails pour améliorer nos envois.<br>'
         . '<a href="' . $e($unsubUrl) . '" style="color:#a89880;text-decoration:underline;">Se désinscrire des e-mails de l\'association</a></div>'
         . '</td></tr></table></td></tr></table></body></html>';
 }

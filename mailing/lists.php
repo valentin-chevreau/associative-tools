@@ -136,7 +136,8 @@ if ($key === ''): ?>
   <?php endforeach; ?>
   </div>
 <?php else:
-  $a = $audiences[$key]; $members = mailing_members($pdo, $key); $excluded = mailing_excluded_members($pdo, $key); ?>
+  $a = $audiences[$key]; $members = mailing_members($pdo, $key); $excluded = mailing_excluded_members($pdo, $key);
+  $eng = mailing_tracking_ready($pdo) ? mailing_engagement($pdo, array_map(static fn(array $m): string => (string)$m['email'], $members)) : null; ?>
   <p style="margin:0 0 14px;"><a href="lists.php" style="color:var(--tu-amber-600);font-weight:700;">← Toutes les listes</a></p>
   <div class="tu-card" style="margin-bottom:22px;">
     <div class="ml-card-h"><b><?= $h($a['label']) ?></b><p><?= $h($a['desc']) ?> Retirer quelqu'un ici ne le retire que de cette liste.</p></div>
@@ -184,7 +185,7 @@ if ($key === ''): ?>
       <button type="submit" formnovalidate name="action" value="set_kind" onclick="this.form.kind.value='benevole'; return confirmKind(this.form, 'benevole');" class="tu-btn tu-btn-s tu-btn-sm">Passer en bénévole</button>
       <input type="hidden" name="kind" value="">
     </form>
-    <table class="tu-tbl"><thead><tr><th style="width:34px;"><input type="checkbox" id="moveAll" aria-label="Tout sélectionner"></th><th>Nom</th><th>E-mail</th><th>Téléphone</th><th>Type</th><th>Origine</th><th>Newsletter</th><th></th></tr></thead><tbody>
+    <table class="tu-tbl"><thead><tr><th style="width:34px;"><input type="checkbox" id="moveAll" aria-label="Tout sélectionner"></th><th>Nom</th><th>E-mail</th><th>Téléphone</th><th>Type</th><th>Origine</th><th>Newsletter</th><?php if ($eng !== null): ?><th>Activité</th><?php endif; ?><th></th></tr></thead><tbody>
     <?php foreach ($members as $m): ?>
       <tr>
         <td><input type="checkbox" class="mv" name="emails[]" value="<?= $h($m['email']) ?>" form="moveForm" aria-label="Sélectionner <?= $h($m['email']) ?>"></td>
@@ -193,6 +194,9 @@ if ($key === ''): ?>
         <td><?php $tl = ['compte' => ['Compte', 'ml-pill-green'], 'benevole' => ['Bénévole', ''], 'contact' => ['Contact', '']][$m['type']] ?? null; echo $tl ? '<span class="ml-pill ' . $tl[1] . '">' . $h($tl[0]) . '</span>' : '<span class="ml-muted">—</span>'; ?></td>
         <td><span class="ml-pill"><?= $m['origin'] === 'manuel' ? 'Ajouté ici' : $h($a['source']) ?></span></td>
         <td><?= $m['suppressed'] ? '<span class="ml-pill ml-pill-red">Désinscrit</span>' : '<span class="ml-pill ml-pill-green">Autorisée</span>' ?></td>
+        <?php if ($eng !== null): $en = $eng[(string)$m['email']] ?? null; ?>
+        <td class="ml-muted" style="white-space:nowrap;"><?= $en ? (int)$en['opened'] . '/' . (int)$en['recv'] . ' ouverts' . ($en['last'] ? ' · dernière le ' . $h(date('d/m', strtotime((string)$en['last']))) : '') : '—' ?></td>
+        <?php endif; ?>
         <td style="text-align:right;white-space:nowrap;">
           <form method="post" style="display:inline;">
             <input type="hidden" name="csrf" value="<?= $h($csrf) ?>"><input type="hidden" name="email" value="<?= $h($m['email']) ?>"><input type="hidden" name="list" value="<?= $h($key) ?>">
@@ -206,7 +210,7 @@ if ($key === ''): ?>
           <button type="button" class="tu-btn tu-btn-s tu-btn-sm" data-ico="pencil" onclick="editContact(this)" data-email="<?= $h($m['email']) ?>" data-name="<?= $h($m['name']) ?>" data-phone="<?= $h($m['phone']) ?>" aria-label="Modifier la fiche"></button>
         </td>
       </tr>
-    <?php endforeach; if (!$members): ?><tr><td colspan="8" class="ml-muted" style="padding:18px;">Aucune personne dans cette liste.</td></tr><?php endif; ?>
+    <?php endforeach; if (!$members): ?><tr><td colspan="<?= $eng !== null ? 9 : 8 ?>" class="ml-muted" style="padding:18px;">Aucune personne dans cette liste.</td></tr><?php endif; ?>
     </tbody></table></div>
   </div>
 

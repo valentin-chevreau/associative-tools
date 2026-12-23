@@ -19,8 +19,10 @@ const MAILING_BATCH_SIZE = 20;
 /** Nombre maximal de tentatives d'envoi par destinataire. */
 const MAILING_MAX_ATTEMPTS = 3;
 
-/** Listes calculées depuis les données de la suite. @return array<string,array{label:string,desc:string,source:string}> */
-function mailing_builtin_audiences(): array {
+require_once __DIR__ . '/tracking.php';
+
+/** @return array<string,array{label:string,desc:string,source:string}> */
+function mailing_audiences(): array {
     return [
         'benevoles' => ['label' => 'Bénévoles du planning', 'desc' => 'Utilisateurs actifs du planning ayant une adresse e-mail.', 'source' => 'Planning'],
         'adherents' => ['label' => 'Adhérents à jour',      'desc' => 'Adhérents dont la cotisation de l\'année en cours est validée.', 'source' => 'Adhésions'],
@@ -31,102 +33,6 @@ function mailing_builtin_audiences(): array {
 }
 
 /**
- * Listes personnalisées créées par les admins (clé « list_<id> »). Vide tant que la migration 007 n'est pas passée.
- * @return array<string,array{label:string,desc:string,source:string,custom:true,id:int}>
- */
-function mailing_custom_audiences(bool $refresh = false): array {
-    static $cache = null;
-    if ($cache !== null && !$refresh) return $cache;
-    $cache = [];
-    try {
-        $pdo = _bootstrap_get_pdo();
-        if ($pdo instanceof PDO) {
-            foreach ($pdo->query("SELECT id, label, description FROM mailing_custom_lists ORDER BY label, id")->fetchAll(PDO::FETCH_ASSOC) as $r) {
-                $cache['list_' . (int)$r['id']] = ['label' => (string)$r['label'], 'desc' => (string)$r['description'] !== '' ? (string)$r['description'] : 'Liste personnalisée.', 'source' => 'Liste perso', 'custom' => true, 'id' => (int)$r['id']];
-            }
-        }
-    } catch (Throwable) {
-        // migration 007 pas encore exécutée : seules les listes de base existent
-    }
-    return $cache;
-}
-
-/** @return array<string,array{label:string,desc:string,source:string}> */
-function mailing_audiences(): array {
-    return mailing_builtin_audiences() + mailing_custom_audiences();
-}
-
-/** Crée une liste personnalisée. Renvoie sa clé, ou un message d'erreur en second élément. @return array{0:?string,1:?string} */
-function mailing_custom_list_create(PDO $pdo, string $label, string $desc, ?int $by): array {
-    $label = trim(preg_replace('/\s+/u', ' ', $label) ?? '');
-    if ($label === '') return [null, 'Donnez un nom à la liste.'];
-    if (mb_strlen($label) > 80) return [null, 'Nom trop long (80 caractères maximum).'];
-    foreach (mailing_audiences() as $a) {
-        if (mb_strtolower($a['label']) === mb_strtolower($label)) return [null, 'Une liste porte déjà ce nom.'];
-    }
-    try {
-        $pdo->prepare("INSERT INTO mailing_custom_lists (label, description, created_by) VALUES (?, ?, ?)")->execute([$label, mb_substr(trim($desc), 0, 190), $by]);
-    } catch (Throwable) {
-        return [null, "Exécutez d'abord la migration « mailing / 007_mailing_custom_lists.sql » (Admin → Migrations SQL)."];
-    }
-    $id = (int)$pdo->lastInsertId();
-    mailing_custom_audiences(true);
-    return ['list_' . $id, null];
-}
-
-function mailing_custom_list_update(PDO $pdo, string $key, string $label, string $desc): ?string {
-    $a = mailing_custom_audiences()[$key] ?? null;
-    if (!$a) return 'Liste introuvable.';
-    $label = trim(preg_replace('/\s+/u', ' ', $label) ?? '');
-    if ($label === '' || mb_strlen($label) > 80) return 'Nom invalide (1 à 80 caractères).';
-    foreach (mailing_audiences() as $k => $o) {
-        if ($k !== $key && mb_strtolower($o['label']) === mb_strtolower($label)) return 'Une liste porte déjà ce nom.';
-    }
-    $pdo->prepare("UPDATE mailing_custom_lists SET label = ?, description = ? WHERE id = ?")->execute([$label, mb_substr(trim($desc), 0, 190), $a['id']]);
-    mailing_custom_audiences(true);
-    return null;
-}
-
-/** Supprime une liste personnalisée et ses membres. Les newsletters déjà lancées gardent leurs destinataires. */
-function mailing_custom_list_delete(PDO $pdo, string $key): bool {
-    $a = mailing_custom_audiences()[$key] ?? null;
-    if (!$a) return false;
-    $pdo->prepare("DELETE FROM mailing_manual_contacts WHERE list_key = ?")->execute([$key]);
-    $pdo->prepare("DELETE FROM mailing_exclusions WHERE list_key = ?")->execute([$key]);
-    $pdo->prepare("DELETE FROM mailing_custom_lists WHERE id = ?")->execute([$a['id']]);
-    mailing_custom_audiences(true);
-    return true;
-}
-
-/**
- * Ajoute plusieurs personnes d'un coup à partir d'un texte collé : une personne par ligne, au format
- * « prenom nom <mail@x.fr> », « mail@x.fr ; Nom » ou simple adresse (virgules et points-virgules acceptés).
- * @return array{added:int,invalid:int}
- */
-function mailing_import_to_list(PDO $pdo, string $key, string $text, ?int $by): array {
-    $added = $invalid = 0;
-    foreach (array_slice(preg_split('/\R/u', $text) ?: [], 0, 2000) as $line) {
-        $line = trim($line);
-        if ($line === '') continue;
-        if (!preg_match_all('/[^\s<>;,"\']+@[^\s<>;,"\']+/u', $line, $m) || !$m[0]) { $invalid++; continue; }
-        $rest = str_replace($m[0], ' ', $line);
-        $phone = '';
-        if (preg_match('/(?<![\w@])(\+?\d[\d .\-()]{6,}\d)(?![\w@])/u', $rest, $pm)) {   // un numéro de téléphone dans la ligne
-            $phone = mailing_phone_clean($pm[1]);
-            if ($phone !== '') $rest = str_replace($pm[1], ' ', $rest);
-        }
-        $name = trim(preg_replace('/[<>;,"\']+/u', ' ', $rest) ?? '');
-        $name = trim(preg_replace('/\s+/u', ' ', $name) ?? '');
-        foreach ($m[0] as $addr) {
-            $one = count($m[0]) === 1;
-            if (mailing_add_to_list($pdo, $key, $addr, $one ? $name : '', $by, $one ? $phone : '') === null) $added++;
-            else $invalid++;
-        }
-    }
-    return ['added' => $added, 'invalid' => $invalid];
-}
-
-/**
  * Membres de départ d'une liste, issus des données existantes, sans les ajouts ni retraits manuels.
  * @return list<array{0:string,1:string}> couples [adresse brute, nom] — non filtrés, non dédoublonnés
  */
@@ -134,7 +40,7 @@ function mailing_source_rows(PDO $pdo, string $key): array {
     switch ($key) {
         case 'benevoles':
             $sql = "SELECT email, TRIM(CONCAT(first_name, ' ', last_name)) AS name FROM users
-                    WHERE is_active = 1 " . (mailing_has_contact_flag($pdo) ? 'AND is_contact = 0 ' : '') . "AND deleted_at IS NULL AND email IS NOT NULL AND email <> ''";
+                    WHERE is_active = 1 AND deleted_at IS NULL AND email IS NOT NULL AND email <> ''";
             $st = $pdo->query($sql);
             break;
         case 'adherents':
@@ -288,18 +194,6 @@ function mailing_unsubscribe_url(string $siteUrl, string $token): string {
     return rtrim($siteUrl, '/') . '/mailing/unsubscribe.php?t=' . $token;
 }
 
-/* ---------- Désinscription d'un créneau depuis un e-mail ---------- */
-
-/** Signature du lien « Je ne peux pas venir » (aucun stockage : dérivée d'un secret serveur). */
-function mailing_slot_cancel_sig(int $regId, int $volunteerId): string {
-    $key = hash('sha256', 'slot-cancel|' . (defined('DB_PASS') ? DB_PASS : '') . '|' . (defined('DB_NAME') ? DB_NAME : ''));
-    return substr(hash_hmac('sha256', $regId . ':' . $volunteerId, $key), 0, 32);
-}
-
-function mailing_slot_cancel_url(string $siteUrl, int $regId, int $volunteerId): string {
-    return rtrim($siteUrl, '/') . '/mailing/slot_cancel.php?r=' . $regId . '&v=' . $volunteerId . '&s=' . mailing_slot_cancel_sig($regId, $volunteerId);
-}
-
 /* ---------- Envoi ---------- */
 
 /** Fige la liste des destinataires d'une campagne due et la passe « en cours ». Renvoie leur nombre. */
@@ -335,15 +229,12 @@ function mailing_send_batch(PDO $pdo, int $limit = MAILING_BATCH_SIZE): array {
     foreach ($due as $id) mailing_start($pdo, (int)$id);
 
     $sent = $failed = 0;
-    $st = $pdo->prepare("SELECT r.id, r.email, r.token, r.attempts, c.subject, c.preheader, c.blocks, c.site_url
+    $st = $pdo->prepare("SELECT r.id, r.campaign_id, r.email, r.token, r.attempts, c.subject, c.preheader, c.blocks, c.site_url
         FROM mailing_recipients r JOIN mailing_campaigns c ON c.id = r.campaign_id
         WHERE r.status = 'pending' AND c.status = 'sending'
         ORDER BY r.id LIMIT " . max(1, $limit));
     $st->execute();
     $suppressed = mailing_suppressed($pdo);
-    require_once __DIR__ . '/delivery.php';
-    $track  = mailing_delivery_ready($pdo);
-    $setMid = $track ? $pdo->prepare("UPDATE mailing_recipients SET message_id = ?, delivery_status = NULL, delivery_detail = NULL, delivery_at = NULL WHERE id = ?") : null;
     $ok  = $pdo->prepare("UPDATE mailing_recipients SET status = 'sent', attempts = attempts + 1, sent_at = NOW(), error = NULL WHERE id = ?");
     $ko  = $pdo->prepare("UPDATE mailing_recipients SET status = IF(attempts + 1 >= ?, 'failed', 'pending'), attempts = attempts + 1, error = ? WHERE id = ?");
 
@@ -355,15 +246,17 @@ function mailing_send_batch(PDO $pdo, int $limit = MAILING_BATCH_SIZE): array {
             continue;
         }
         $url = mailing_unsubscribe_url((string)$r['site_url'], (string)$r['token']);
-        $mid = suite_mail_new_message_id('mailing');   // retrouvé dans le journal Postfix : suivi de remise
+        $html = mailing_render_html($r, $url, (string)$r['site_url']);
+        if (mailing_tracking_ready($pdo)) {
+            $html = mailing_track_html($pdo, $html, (int)$r['campaign_id'], (string)$r['token'], (string)$r['site_url'], $url);
+        }
         $err = suite_mail_send(
             (string)$r['email'], (string)$r['subject'],
-            mailing_render_text($r, $url), mailing_render_html($r, $url, (string)$r['site_url']), [], 'mailing',
-            ['List-Unsubscribe' => '<' . $url . '>', 'List-Unsubscribe-Post' => 'List-Unsubscribe=One-Click', 'Precedence' => 'bulk', 'Message-ID' => $mid]
+            mailing_render_text($r, $url), $html, [], 'mailing',
+            ['List-Unsubscribe' => '<' . $url . '>', 'List-Unsubscribe-Post' => 'List-Unsubscribe=One-Click', 'Precedence' => 'bulk']
         );
         if ($err === null) {
             $ok->execute([$r['id']]);
-            if ($track) $setMid->execute([$mid, $r['id']]);
             $sent++;
         } else {
             $ko->execute([MAILING_MAX_ATTEMPTS, mb_substr($err, 0, 255), $r['id']]);
@@ -374,53 +267,6 @@ function mailing_send_batch(PDO $pdo, int $limit = MAILING_BATCH_SIZE): array {
     $pdo->exec("UPDATE mailing_campaigns c SET status = 'sent', finished_at = NOW()
         WHERE c.status = 'sending' AND NOT EXISTS (SELECT 1 FROM mailing_recipients r WHERE r.campaign_id = c.id AND r.status = 'pending')");
     return ['sent' => $sent, 'failed' => $failed];
-}
-
-/**
- * Renvoie le message d'une campagne déjà partie à UNE adresse (demande individuelle, ou nouvel essai après refus).
- * Réutilise la ligne du destinataire (même lien de désinscription) ou en crée une si l'adresse n'était pas dans la liste.
- * Renvoie null si le message est parti, sinon le motif du refus.
- */
-function mailing_resend(PDO $pdo, int $campaignId, string $email, string $name = ''): ?string {
-    $email = mb_strtolower(trim($email));
-    if (!filter_var($email, FILTER_VALIDATE_EMAIL) || mb_strlen($email) > 190) return 'Adresse e-mail invalide.';
-    $st = $pdo->prepare("SELECT subject, preheader, blocks, site_url, status FROM mailing_campaigns WHERE id = ?");
-    $st->execute([$campaignId]);
-    $c = $st->fetch(PDO::FETCH_ASSOC);
-    if (!$c) return 'Newsletter introuvable.';
-    if (!in_array($c['status'], ['sent', 'sending'], true)) return "Cette newsletter n'a pas encore été envoyée.";
-    if (isset(mailing_suppressed($pdo)[$email])) return 'Cette personne s\'est désinscrite : aucun envoi.';
-
-    $st = $pdo->prepare("SELECT id, token FROM mailing_recipients WHERE campaign_id = ? AND email = ?");
-    $st->execute([$campaignId, $email]);
-    $r = $st->fetch(PDO::FETCH_ASSOC);
-    if (!$r) {
-        $pdo->prepare("INSERT INTO mailing_recipients (campaign_id, email, name, token, status) VALUES (?, ?, ?, ?, 'pending')")
-            ->execute([$campaignId, $email, mb_substr($name, 0, 190), bin2hex(random_bytes(16))]);
-        $pdo->prepare("UPDATE mailing_campaigns SET recipients_total = recipients_total + 1 WHERE id = ?")->execute([$campaignId]);
-        $st->execute([$campaignId, $email]);
-        $r = $st->fetch(PDO::FETCH_ASSOC);
-    }
-
-    require_once __DIR__ . '/delivery.php';
-    $url = mailing_unsubscribe_url((string)$c['site_url'], (string)$r['token']);
-    $mid = suite_mail_new_message_id('mailing');
-    $row = ['subject' => $c['subject'], 'preheader' => $c['preheader'], 'blocks' => $c['blocks'], 'site_url' => $c['site_url']];
-    $err = suite_mail_send(
-        $email, (string)$c['subject'],
-        mailing_render_text($row, $url), mailing_render_html($row, $url, (string)$c['site_url']), [], 'mailing',
-        ['List-Unsubscribe' => '<' . $url . '>', 'List-Unsubscribe-Post' => 'List-Unsubscribe=One-Click', 'Precedence' => 'bulk', 'Message-ID' => $mid]
-    );
-    if ($err !== null) {
-        $pdo->prepare("UPDATE mailing_recipients SET status = 'failed', attempts = attempts + 1, error = ? WHERE id = ?")
-            ->execute([mb_substr($err, 0, 255), $r['id']]);
-        return $err;
-    }
-    $pdo->prepare("UPDATE mailing_recipients SET status = 'sent', attempts = attempts + 1, sent_at = NOW(), error = NULL WHERE id = ?")->execute([$r['id']]);
-    if (mailing_delivery_ready($pdo)) {
-        $pdo->prepare("UPDATE mailing_recipients SET message_id = ?, delivery_status = NULL, delivery_detail = NULL, delivery_at = NULL WHERE id = ?")->execute([$mid, $r['id']]);
-    }
-    return null;
 }
 
 /** Adresse et campagne liées à un jeton de désinscription (newsletter ou message automatique), ou null. */
@@ -583,19 +429,17 @@ function mailing_migration_notice(): void {
 
 /**
  * Membres d'une liste, dédoublonnés, avec leur choix de newsletter.
- * @return list<array{email:string,name:string,phone:string,type:string,origin:string,suppressed:bool}>
+ * @return list<array{email:string,name:string,origin:string,suppressed:bool}>
  */
 function mailing_members(PDO $pdo, string $key): array {
     $suppressed = mailing_suppressed($pdo);
-    $cards = mailing_contact_cards($pdo);
     $seen = [];
     foreach (mailing_audience_rows($pdo, $key) as [$addr, $name, $origin]) {
         $addr = mb_strtolower(trim($addr));
         if (!filter_var($addr, FILTER_VALIDATE_EMAIL) || strlen($addr) > 190) continue;
         // Un ajout manuel prime sur la source : on le garde pour pouvoir le supprimer.
         if (isset($seen[$addr]) && $origin !== 'manuel') continue;
-        $card = $cards[$addr] ?? ['name' => '', 'phone' => '', 'type' => '', 'id' => 0];
-        $seen[$addr] = ['email' => $addr, 'name' => $card['name'] !== '' ? $card['name'] : trim($name), 'phone' => $card['phone'], 'type' => $card['type'], 'origin' => $origin, 'suppressed' => isset($suppressed[$addr])];
+        $seen[$addr] = ['email' => $addr, 'name' => trim($name), 'origin' => $origin, 'suppressed' => isset($suppressed[$addr])];
     }
     $members = array_values($seen);
     usort($members, static fn(array $a, array $b): int => strcasecmp($a['name'] !== '' ? $a['name'] : $a['email'], $b['name'] !== '' ? $b['name'] : $b['email']));
@@ -620,133 +464,14 @@ function mailing_remove_from_list(PDO $pdo, string $key, string $email, ?int $by
 }
 
 /** Ajoute une personne à une liste. Renvoie un message d'erreur ou null. */
-function mailing_add_to_list(PDO $pdo, string $key, string $email, string $name, ?int $by, string $phone = ''): ?string {
+function mailing_add_to_list(PDO $pdo, string $key, string $email, string $name, ?int $by): ?string {
     $email = mb_strtolower(trim($email));
     if (!isset(mailing_audiences()[$key])) return "Liste inconnue.";
     if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 190) return "Adresse e-mail invalide.";
     $pdo->prepare("DELETE FROM mailing_exclusions WHERE list_key = ? AND email = ?")->execute([$key, $email]);
     $pdo->prepare("INSERT INTO mailing_manual_contacts (list_key, email, name, created_by) VALUES (?, ?, ?, ?)
         ON DUPLICATE KEY UPDATE name = VALUES(name)")->execute([$key, $email, mb_substr(trim($name), 0, 190), $by]);
-    mailing_contact_save($pdo, $email, $name, $phone, false);
     return null;
-}
-
-/** Téléphone nettoyé (chiffres, +, espaces) ou chaîne vide s'il n'a pas l'air d'un numéro. */
-function mailing_phone_clean(string $raw): string {
-    $p = trim((string)preg_replace('/[^\d+ ().\-]/u', '', $raw));
-    $p = trim((string)preg_replace('/\s+/u', ' ', $p));
-    $digits = strlen((string)preg_replace('/\D/', '', $p));
-    return ($digits >= 7 && $digits <= 15) ? mb_substr($p, 0, 30) : '';
-}
-
-/** La colonne users.is_contact existe-t-elle (migration 008) ? */
-function mailing_has_contact_flag(PDO $pdo): bool {
-    static $has = null;
-    if ($has === null) {
-        try { $has = (bool)$pdo->query("SHOW COLUMNS FROM users LIKE 'is_contact'")->fetchColumn(); }
-        catch (Throwable) { $has = false; }
-    }
-    return $has;
-}
-
-/** Découpe « Prénom Nom » en [prénom, nom]. @return array{0:string,1:string} */
-function mailing_split_name(string $name): array {
-    $name = trim((string)preg_replace('/\s+/u', ' ', $name));
-    if ($name === '') return ['', ''];
-    $p = explode(' ', $name, 2);
-    return [mb_substr($p[0], 0, 100), mb_substr($p[1] ?? '', 0, 100)];
-}
-
-/**
- * Enregistre la fiche d'une personne : c'est la table des utilisateurs, source unique des personnes de la suite.
- * Une adresse inconnue crée une personne de type « contact » (is_contact = 1 : sans accès, hors bénévoles du planning).
- * $overwrite = false : ne remplace pas une valeur connue par une valeur vide ; true : remplace (modification depuis la fiche).
- */
-function mailing_contact_save(PDO $pdo, string $email, string $name, string $phone, bool $overwrite): void {
-    if (!mailing_has_contact_flag($pdo)) return;   // migration 008 pas encore exécutée
-    $email = mb_strtolower(trim($email));
-    [$first, $last] = mailing_split_name($name);
-    $phone = mailing_phone_clean($phone);
-    $st = $pdo->prepare("SELECT id, first_name, last_name, phone FROM users WHERE LOWER(email) = ? AND deleted_at IS NULL ORDER BY is_active DESC, id LIMIT 1");
-    $st->execute([$email]);
-    $u = $st->fetch(PDO::FETCH_ASSOC);
-    if (!$u) {
-        if ($first === '') { $first = mb_substr((string)strstr($email, '@', true), 0, 100); }
-        $pdo->prepare("INSERT INTO users (first_name, last_name, email, phone, presence_status, is_active, is_contact) VALUES (?, ?, ?, ?, 'permanent', 1, 1)")
-            ->execute([$first, $last, $email, $phone !== '' ? $phone : null]);
-        return;
-    }
-    $newFirst = $u['first_name']; $newLast = $u['last_name']; $newPhone = $u['phone'];
-    if ($first !== '' && ($overwrite || trim((string)$u['first_name'] . (string)$u['last_name']) === '')) { $newFirst = $first; $newLast = $last; }
-    if ($overwrite) $newPhone = $phone !== '' ? $phone : null;
-    elseif ($phone !== '' && trim((string)$u['phone']) === '') $newPhone = $phone;
-    $pdo->prepare("UPDATE users SET first_name = ?, last_name = ?, phone = ? WHERE id = ?")->execute([$newFirst, $newLast, $newPhone, $u['id']]);
-}
-
-/**
- * Fiches par adresse (minuscules) : nom, téléphone et type de personne.
- * type : 'compte' (a un accès), 'benevole' (planning, sans accès), 'contact' (mailing seulement).
- * @return array<string,array{name:string,phone:string,type:string,id:int}>
- */
-function mailing_contact_cards(PDO $pdo): array {
-    $out = [];
-    if (!mailing_has_contact_flag($pdo)) return $out;
-    foreach ($pdo->query("SELECT id, email, TRIM(CONCAT(first_name, ' ', last_name)) AS name, phone, role, is_contact FROM users
-            WHERE deleted_at IS NULL AND email IS NOT NULL AND email <> '' ORDER BY is_active ASC, id DESC")->fetchAll(PDO::FETCH_ASSOC) as $r) {
-        $type = $r['role'] !== null && $r['role'] !== '' ? 'compte' : ((int)$r['is_contact'] === 1 ? 'contact' : 'benevole');
-        foreach (preg_split('/[;,\s]+/', mb_strtolower((string)$r['email']), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $addr) {
-            $out[$addr] = ['name' => (string)$r['name'], 'phone' => (string)($r['phone'] ?? ''), 'type' => $type, 'id' => (int)$r['id']];
-        }
-    }
-    return $out;
-}
-
-/**
- * Change le type de personnes : « contact » (mailing seulement) ↔ « bénévole » (planning). Aucune ligne n'est supprimée ni
- * désactivée : la personne garde son historique. Les personnes avec un accès (compte) ne sont jamais converties.
- * @param list<string> $emails
- * @return array{done:int,skipped:int}
- */
-function mailing_set_kind(PDO $pdo, array $emails, string $kind): array {
-    $res = ['done' => 0, 'skipped' => 0];
-    $cards = mailing_contact_cards($pdo);
-    $flag = $kind === 'contact' ? 1 : 0;
-    foreach (array_unique(array_map(static fn($e) => mb_strtolower(trim((string)$e)), $emails)) as $e) {
-        $c = $cards[$e] ?? null;
-        if (!$c || $c['type'] === 'compte') { $res['skipped']++; continue; }
-        $pdo->prepare("UPDATE users SET is_contact = ? WHERE id = ?")->execute([$flag, $c['id']]);
-        $res['done']++;
-    }
-    return $res;
-}
-
-/**
- * Déplace (ou copie) des personnes d'une liste vers une autre.
- * Une personne issue des données existantes (bénévoles, adhérents…) est ajoutée à la liste d'arrivée comme ajout manuel ;
- * en déplacement, elle est en plus retirée de la liste de départ (elle reste dans les autres listes).
- * @param list<string> $emails
- * @return array{done:int,skipped:int}
- */
-function mailing_move_members(PDO $pdo, string $from, string $to, array $emails, bool $copy, ?int $by): array {
-    $res = ['done' => 0, 'skipped' => 0];
-    $audiences = mailing_audiences();
-    if ($from === $to || !isset($audiences[$from], $audiences[$to])) { $res['skipped'] = count($emails); return $res; }
-    $names = [];
-    foreach (mailing_members($pdo, $from) as $m) $names[$m['email']] = $m['name'];
-    $pdo->beginTransaction();
-    try {
-        foreach (array_unique(array_map(static fn($e) => mb_strtolower(trim((string)$e)), $emails)) as $e) {
-            if ($e === '' || !isset($names[$e])) { $res['skipped']++; continue; }   // n'est plus dans la liste de départ
-            if (mailing_add_to_list($pdo, $to, $e, $names[$e], $by) !== null) { $res['skipped']++; continue; }
-            if (!$copy) mailing_remove_from_list($pdo, $from, $e, $by);
-            $res['done']++;
-        }
-        $pdo->commit();
-    } catch (Throwable $ex) {
-        $pdo->rollBack();
-        throw $ex;
-    }
-    return $res;
 }
 
 /** Enregistre le refus de newsletter d'une personne, à sa demande (le lien de l'e-mail fait la même chose lui-même). */
