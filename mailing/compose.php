@@ -282,9 +282,12 @@ mailing_page_start('Nouvelle newsletter', 'mailing-compose', 'Nouvelle newslette
   var f = document.getElementById('mlForm');
   if (!f || !window.fetch) return;
   var saveBtn = f.querySelector('button[name="action"][value="save"]');
-  var note = document.createElement('div');
-  note.style.cssText = 'font-size:12px;color:var(--tu-text-3,#888);margin-top:10px;min-height:16px;';
-  if (saveBtn && saveBtn.parentElement) saveBtn.parentElement.insertAdjacentElement('afterend', note);
+  var note = document.getElementById('mlAutoNote');
+  if (!note) {
+    note = document.createElement('div');
+    note.style.cssText = 'font-size:12px;color:var(--tu-text-3,#888);margin-top:10px;min-height:16px;';
+    if (saveBtn && saveBtn.parentElement) saveBtn.parentElement.insertAdjacentElement('afterend', note);
+  }
   function snap() {
     var fd = new FormData(f); fd.delete('csrf'); fd.delete('scheduled_at'); fd.delete('test_to');
     var o = []; fd.forEach(function (v, k) { o.push(k + '=' + v); });
@@ -300,7 +303,7 @@ mailing_page_start('Nouvelle newsletter', 'mailing-compose', 'Nouvelle newslette
     fetch(location.pathname + location.search, { method: 'POST', body: fd, credentials: 'same-origin' })
       .then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j }; }); })
       .then(function (x) {
-        if (x.s === 409) { stopped = true; note.textContent = 'Enregistrement auto désactivé (newsletter déjà envoyée ou supprimée).'; return; }
+        if (x.s === 409) { stopped = true; note.textContent = '· Enregistrement auto désactivé (newsletter déjà envoyée ou supprimée).'; return; }
         if (!x.j || !x.j.ok) throw 0;
         last = now;
         if (x.j.id) {
@@ -309,10 +312,10 @@ mailing_page_start('Nouvelle newsletter', 'mailing-compose', 'Nouvelle newslette
             idf.value = x.j.id;
             try { history.replaceState(null, '', 'compose.php?id=' + x.j.id); } catch (e) {}
           }
-          note.textContent = 'Brouillon enregistré automatiquement à ' + x.j.at;
+          note.textContent = '· Brouillon enregistré automatiquement à ' + x.j.at;
         }
       })
-      .catch(function () { note.textContent = 'Enregistrement auto impossible (connexion ?)'; })
+      .catch(function () { note.textContent = '· Enregistrement auto impossible (connexion ?)'; })
       .then(function () { busy = false; });
   }
   setInterval(tick, 4000);

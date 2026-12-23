@@ -391,6 +391,7 @@ function mailing_page_start(string $title, string $activeItem, string $crumb, st
       <a href="<?= $h(suite_base()) ?>/mailing/index.php" style="color:inherit;text-decoration:none;">Mailing</a>
       <span class="tu-bc-sep">›</span>
       <span class="tu-bc-cur"><?= $h($crumb) ?></span>
+      <span id="mlAutoNote" style="margin-left:14px;font-size:12px;font-weight:400;color:var(--tu-text-3,#8a7d6b);"></span>
     </div>
     <?php if ($actions !== ''): ?><div class="tu-topbar-acts"><?= $actions ?></div><?php endif; ?>
   </div>
