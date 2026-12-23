@@ -97,16 +97,36 @@ if ($ready && $_SERVER['REQUEST_METHOD'] === 'POST') {
         mailing_save_campaign_exclusions($pdo, $id, $excluded);
 
         if ($action === 'test') {
-            $to = $pdo->prepare("SELECT email FROM users WHERE id = ?");
-            $to->execute([$me]);
-            $addr = trim((string)$to->fetchColumn());
-            if (!filter_var($addr, FILTER_VALIDATE_EMAIL)) {
-                mailing_flash("Votre fiche utilisateur n'a pas d'adresse e-mail valide : impossible d'envoyer le test.", 'err');
+            // Destinataires du test : adresses saisies (3 max), sinon l'adresse de l'utilisateur connecté.
+            $addrs = [];
+            foreach (preg_split('/[\s,;]+/', (string)($_POST['test_to'] ?? ''), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $a) {
+                if (filter_var($a, FILTER_VALIDATE_EMAIL)) $addrs[strtolower($a)] = $a;
+            }
+            $bad = trim((string)($_POST['test_to'] ?? '')) !== '' && !$addrs;
+            if (!$addrs && !$bad) {
+                $to = $pdo->prepare("SELECT email FROM users WHERE id = ?");
+                $to->execute([$me]);
+                $addr = trim((string)$to->fetchColumn());
+                if (filter_var($addr, FILTER_VALIDATE_EMAIL)) $addrs[strtolower($addr)] = $addr;
+            }
+            if ($bad) {
+                mailing_flash("Adresse e-mail du test invalide.", 'err');
+            } elseif (!$addrs) {
+                mailing_flash("Votre fiche utilisateur n'a pas d'adresse e-mail valide : saisissez une adresse pour le test.", 'err');
+            } elseif (count($addrs) > 3) {
+                mailing_flash("Un test peut être envoyé à 3 adresses au maximum.", 'err');
             } else {
                 $site = suite_mail_abs_url('');
                 $url = mailing_unsubscribe_url($site, str_repeat('0', 32));
-                $err = suite_mail_send($addr, '[TEST] ' . $c['subject'], mailing_render_text($c, $url), mailing_render_html($c, $url, $site), [], 'mailing');
-                mailing_flash($err === null ? "Message de test envoyé à $addr (le lien de désinscription n'est pas actif dans un test)." : "Envoi du test impossible : $err", $err === null ? 'ok' : 'err');
+                $text = mailing_render_text($c, $url);
+                $html = mailing_render_html($c, $url, $site);
+                $ok = []; $errs = [];
+                foreach ($addrs as $addr) {
+                    $err = suite_mail_send($addr, '[TEST] ' . $c['subject'], $text, $html, [], 'mailing');
+                    if ($err === null) $ok[] = $addr; else $errs[] = "$addr : $err";
+                }
+                if ($ok) mailing_flash('Message de test envoyé à ' . implode(', ', $ok) . " (le lien de désinscription n'est pas actif dans un test, et les ouvertures ne sont pas comptées).");
+                if ($errs) mailing_flash('Envoi du test impossible — ' . implode(' ; ', $errs), 'err');
             }
             mailing_redirect('compose.php?id=' . $id);
         }
@@ -238,7 +258,8 @@ mailing_page_start('Nouvelle newsletter', 'mailing-compose', 'Nouvelle newslette
       <div class="ml-field"><label class="ml-lbl" for="scheduled_at">Planifier (laisser vide pour envoyer maintenant)</label><input type="datetime-local" class="tu-input" id="scheduled_at" name="scheduled_at" style="max-width:260px;"></div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;">
         <button name="action" value="save" class="tu-btn tu-btn-s" data-ico="file">Enregistrer le brouillon</button>
-        <button name="action" value="test" class="tu-btn tu-btn-s" data-ico="mail">M'envoyer un test</button>
+        <input type="text" name="test_to" class="tu-input" style="max-width:300px;" placeholder="Test à : vide = moi, ou e-mail(s) à relire" aria-label="Adresses pour le test" autocomplete="off">
+        <button name="action" value="test" class="tu-btn tu-btn-s" data-ico="mail">Envoyer un test</button>
         <button name="action" value="send" class="tu-btn tu-btn-p" data-ico="send" id="mlSendBtn" data-confirm="Envoyer cette newsletter ?" data-confirm-title="Envoyer la newsletter" data-confirm-label="Envoyer" data-confirm-tone="default" data-confirm-icon="mail" <?= $mailOk ? '' : 'disabled' ?>>Envoyer / planifier</button>
       </div>
     </div>
