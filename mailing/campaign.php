@@ -40,6 +40,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     mailing_redirect('campaign.php?id=' . $id);
 }
 
+if (($_GET['export'] ?? '') === 'csv' && mailing_tracking_ready($pdo)) {
+    $cell = static function ($v): string {
+        $v = (string)$v;
+        return $v !== '' && strpbrk($v[0], "=+-@\t\r") !== false ? "'" . $v : $v;
+    };
+    audit_log('mailing', 'export', 'campaign', $id, (string)$c['subject']);
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="newsletter_' . $id . '_statistiques.csv"');
+    header('Cache-Control: no-store');
+    $out = fopen('php://output', 'w');
+    fwrite($out, "\xEF\xBB\xBF");
+    $sx = mailing_campaign_stats($pdo, $id);
+    fputcsv($out, ['Objet', (string)$c['subject']], ';');
+    fputcsv($out, ['Envoyés', $sx['sent']], ';');
+    fputcsv($out, ['Ouverts (uniques)', $sx['opened'], mailing_pct($sx['opened'], $sx['sent'])], ';');
+    fputcsv($out, ['Ont cliqué (uniques)', $sx['clicked'], mailing_pct($sx['clicked'], $sx['sent'])], ';');
+    fputcsv($out, [], ';');
+    fputcsv($out, ['Lien', 'Clics'], ';');
+    foreach (mailing_campaign_links($pdo, $id) as $l) fputcsv($out, [$cell($l['url']), (int)$l['click_count']], ';');
+    fputcsv($out, [], ';');
+    fputcsv($out, ['E-mail', 'Nom', 'Première ouverture', 'Nombre d\'ouvertures', 'Premier clic', 'Nombre de clics'], ';');
+    foreach (mailing_campaign_activity($pdo, $id, 100000) as $a) {
+        fputcsv($out, [$cell($a['email']), $cell($a['name'] ?? ''), $a['opened_at'] ?? '', (int)$a['open_count'], $a['clicked_at'] ?? '', (int)$a['click_count']], ';');
+    }
+    fclose($out);
+    exit;
+}
+
 $cnt = $pdo->prepare("SELECT status, COUNT(*) FROM mailing_recipients WHERE campaign_id = ? GROUP BY status");
 $cnt->execute([$id]);
 $by = ['pending' => 0, 'sent' => 0, 'failed' => 0];
@@ -95,7 +123,7 @@ mailing_page_start((string)$c['subject'], 'mailing-history', 'Détail');
     </div>
     <?php if ($track && in_array($c['status'], ['sending', 'sent'], true) && $st['sent'] > 0): ?>
     <div class="tu-card" style="margin-bottom:20px;">
-      <div class="ml-card-h"><b>Ouvertures et clics</b></div>
+      <div class="ml-card-h"><b>Ouvertures et clics</b> <a href="campaign.php?id=<?= $id ?>&amp;export=csv" class="tu-btn tu-btn-s tu-btn-sm" style="float:right;">Exporter en CSV</a></div>
       <div class="ml-card-b">
         <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;">
           <div><div style="font-size:26px;font-weight:800;"><?= $h(mailing_pct($st['opened'], $st['sent'])) ?></div><div class="ml-muted"><?= $st['opened'] ?> ouvert<?= $st['opened'] > 1 ? 's' : '' ?> sur <?= $st['sent'] ?></div></div>
