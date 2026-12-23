@@ -256,7 +256,7 @@ mailing_page_start('Nouvelle newsletter', 'mailing-compose', 'Nouvelle newslette
     <div class="ml-card-h"><b>4 · Envoi</b><p>Les messages partent par lots d'environ <?= MAILING_BATCH_SIZE ?> par minute, pour ne pas être classés en courrier indésirable.</p></div>
     <div class="ml-card-b">
       <div class="ml-field"><label class="ml-lbl" for="scheduled_at">Planifier (laisser vide pour envoyer maintenant)</label><input type="datetime-local" class="tu-input" id="scheduled_at" name="scheduled_at" style="max-width:260px;"></div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
         <button name="action" value="save" class="tu-btn tu-btn-s" data-ico="file">Enregistrer le brouillon</button>
         <input type="text" name="test_to" class="tu-input" style="max-width:300px;" placeholder="Test à : vide = moi, ou e-mail(s) à relire" aria-label="Adresses pour le test" autocomplete="off">
         <button name="action" value="test" class="tu-btn tu-btn-s" data-ico="mail">Envoyer un test</button>
@@ -282,11 +282,11 @@ mailing_page_start('Nouvelle newsletter', 'mailing-compose', 'Nouvelle newslette
   var f = document.getElementById('mlForm');
   if (!f || !window.fetch) return;
   var saveBtn = f.querySelector('button[name="action"][value="save"]');
-  var note = document.createElement('span');
-  note.style.cssText = 'font-size:12px;color:var(--tu-text-3,#888);margin-left:6px;';
-  if (saveBtn) saveBtn.insertAdjacentElement('afterend', note);
+  var note = document.createElement('div');
+  note.style.cssText = 'font-size:12px;color:var(--tu-text-3,#888);margin-top:10px;min-height:16px;';
+  if (saveBtn && saveBtn.parentElement) saveBtn.parentElement.insertAdjacentElement('afterend', note);
   function snap() {
-    var fd = new FormData(f); fd.delete('csrf'); fd.delete('scheduled_at');
+    var fd = new FormData(f); fd.delete('csrf'); fd.delete('scheduled_at'); fd.delete('test_to');
     var o = []; fd.forEach(function (v, k) { o.push(k + '=' + v); });
     return o.join('\u0001');
   }
