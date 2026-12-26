@@ -178,6 +178,7 @@ a.btn.btn-primary{color:#fff}
       <?php else: ?>
         <br>Le Trésorier
       <?php endif; ?>
+      <?php if (function_exists('suite_stamp_html')) echo suite_stamp_block($pdo); ?>
     </div>
   </div>
 </div>

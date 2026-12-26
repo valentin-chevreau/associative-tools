@@ -7,6 +7,8 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/shared/bootstrap.php';
 require_admin();
 require_once __DIR__ . '/includes/metrics.php';
+require_once dirname(__DIR__) . '/donations/includes/receipt.php';
+require_once __DIR__ . '/includes/km_receipt.php';
 
 $pdo = _bootstrap_get_pdo();
 if (!($pdo instanceof PDO)) { http_response_code(500); echo 'Connexion base de données indisponible.'; exit; }
@@ -45,6 +47,27 @@ if ($rcReady && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? ''
     header('Location: ' . $base . '/volunteer_km.php?year=' . $year . ($vid ? '&id=' . $vid : ''));
     exit;
 }
+$canIssue = !function_exists('module_access') || module_access('donations');
+if ($ready && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'issue') {
+    if (!hash_equals($csrf, (string)($_POST['csrf'] ?? ''))) { http_response_code(400); exit('Session expirée : rechargez la page.'); }
+    if (!$canIssue) { http_response_code(403); exit('Accès au module Dons requis.'); }
+    $rv = (int)($_POST['volunteer_id'] ?? 0);
+    try {
+        // Le montant est toujours recalculé ici, jamais repris du formulaire.
+        $don = km_receipt_issue($pdo, $year, $rv, km_receipt_total($pdo, $year, $rv), [
+            'address' => (string)($_POST['address'] ?? ''), 'postal_code' => (string)($_POST['postal_code'] ?? ''), 'city' => (string)($_POST['city'] ?? ''),
+        ]);
+        if (function_exists('audit_log')) audit_log('donations', 'create', 'km_receipt', $don['id'], 'Reçu ' . $don['receipt_number'], ['volunteer_id' => $rv, 'year' => $year, 'amount' => $don['amount']]);
+        $_SESSION['rep_flash'] = 'Reçu ' . $don['receipt_number'] . ' émis et ajouté au module Dons.';
+    } catch (RuntimeException $ex) {
+        $_SESSION['rep_flash_err'] = $ex->getMessage();
+    } catch (Throwable $ex) {
+        error_log('[km_receipt] ' . $ex->getMessage());
+        $_SESSION['rep_flash_err'] = 'Le reçu n\'a pas pu être émis.';
+    }
+    header('Location: ' . $base . '/volunteer_km.php?year=' . $year . '&id=' . $rv);
+    exit;
+}
 if ($ready && $_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!hash_equals($csrf, (string)($_POST['csrf'] ?? ''))) { http_response_code(400); exit('Session expirée : rechargez la page.'); }
     $num = static fn($v): float => max(0.0, min(9999.0, (float)str_replace(',', '.', trim((string)$v))));
@@ -60,6 +83,7 @@ if ($ready && $_SERVER['REQUEST_METHOD'] === 'POST') {
     exit;
 }
 if (!empty($_SESSION['rep_flash'])) { $flash = (string)$_SESSION['rep_flash']; unset($_SESSION['rep_flash']); }
+$flashErr = (string)($_SESSION['rep_flash_err'] ?? ''); unset($_SESSION['rep_flash_err']);
 
 $bareme = []; $rate = 0.0;
 if ($ready) {
@@ -75,6 +99,9 @@ if ($rcReady) {
     $q->execute([$year]);
     foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) $issued[(int)$r['volunteer_id']] = (string)$r['issued_at'];
 }
+
+// Reçus émis depuis les fiches (dons enregistrés dans le module Dons).
+$donByVol = km_receipt_map($pdo, $year);
 
 // Présences de l'année, regroupées par (bénévole, événement) : un déplacement par événement, même s'il y a plusieurs créneaux.
 [$start, $end, $now] = rep_period($year);
@@ -175,7 +202,10 @@ th.n,td.n{text-align:right;white-space:nowrap}tr.tot td{font-weight:700;border-t
 <div class="rec">Tarif appliqué : <?= number_format($rate, 3, ',', ' ') ?> € par kilomètre, selon le barème forfaitaire de l'association (identique pour tous les bénévoles).</div>
 <div class="sum">Montant des frais abandonnés : <b><?= $eur($total) ?></b><br><span style="color:#6b5c47;">Soit : <?= $h($lettres) ?>.</span></div>
 <div class="don">Je soussigné(e) <b><?= $h($v['name']) ?></b> certifie avoir engagé ces frais de déplacement à titre personnel pour les activités de l'association et <b>renonce expressément à leur remboursement</b>, que je laisse à l'association à titre de don.</div>
-<div class="rec">Reçu fiscal n° ………………… émis le ……/……/………</div>
+<?php $don = $donByVol[$vid] ?? null; if ($don): ?>
+<div class="don">Reçu fiscal n° <b><?= $h($don['receipt_number']) ?></b> émis le <b><?= $h(date('d/m/Y', strtotime($don['receipt_date']))) ?></b>, d'un montant de <?= $eur($don['amount']) ?>.</div>
+<?php if (abs($don['amount'] - $total) >= 0.005): ?><div class="rec noprint" style="display:block;color:#b45309;">Attention : le total actuel (<?= $eur($total) ?>) diffère du montant du reçu (<?= $eur($don['amount']) ?>) : présences ou barème modifiés depuis l'émission.</div><?php endif; ?>
+<?php else: ?><div class="rec">Reçu fiscal n° ………………… émis le ……/……/………</div><?php endif; ?>
 <div class="sig"><div>Date et signature du bénévole<br><br>Fait à ……………………, le ……/……/………</div>
 <div>Pour l'association (nom, fonction, signature)<?php if ($stamp !== ''): ?><span class="stp"><?= $stamp ?></span><?php endif; ?></div></div>
 <div class="ft">Document établi pour la comptabilité de l'association — à conserver avec le reçu fiscal.</div>
@@ -228,6 +258,7 @@ ob_start();
     <div class="tu-ph-title">Présences et estimation kilométrique <?= $year ?></div>
     <div class="tu-ph-sub">Événements passés où le bénévole est marqué présent ; un déplacement forfaitaire compté par événement</div>
   </div></div>
+  <?php if ($flashErr !== ''): ?><div style="background:#fef3c7;border-radius:12px;padding:12px 16px;margin-bottom:16px;color:#92400e;font-size:13px;"><?= $h($flashErr) ?></div><?php endif; ?>
   <?php if ($flash !== ''): ?><div style="background:var(--tu-green-soft);border-radius:12px;padding:12px 16px;margin-bottom:16px;color:var(--tu-green-main);font-size:13px;"><?= $h($flash) ?></div><?php endif; ?>
 
 <?php if (!$ready): ?>
@@ -256,6 +287,25 @@ ob_start();
     <div class="vk-pad"><b><?= $h($v['name']) ?></b> — <?= count($v['events']) ?> événement<?= count($v['events']) > 1 ? 's' : '' ?>, <?= $fmt1($v['minutes'] / 60) ?> h, <?= $fmt1($v['km']) ?> km forfaitaires<?= $rate > 0 ? ', ' . $eur($v['km'] * $rate) : '' ?>
       · <a href="?year=<?= $year ?>&amp;id=<?= $v['id'] ?>&amp;print=1" target="_blank" rel="noopener" style="color:var(--tu-amber-600);font-weight:700;">Fiche à imprimer</a>
       · <a href="?year=<?= $year ?>" style="color:var(--tu-amber-600);font-weight:700;">← Tous les bénévoles</a></div>
+    <div class="vk-pad" style="padding-top:0;">
+    <?php $don = $donByVol[$v['id']] ?? null; $total = round($v['km'] * $rate, 2); ?>
+    <?php if ($don): ?>
+      <span class="tu-bdg tu-bdg-green">Reçu <?= $h($don['receipt_number']) ?> du <?= $h(date('d/m/Y', strtotime($don['receipt_date']))) ?></span> · <?= $eur($don['amount']) ?>
+      <?php if ($canIssue): ?> · <a href="<?= $h(suite_base()) ?>/donations/receipt_view.php?id=<?= $don['id'] ?>" style="color:var(--tu-amber-600);font-weight:700;">Voir / envoyer le reçu</a><?php endif; ?>
+      <?php if (abs($don['amount'] - $total) >= 0.005): ?><div class="vk-note" style="color:#b45309;">Le total actuel (<?= $eur($total) ?>) diffère du montant du reçu : présences ou barème modifiés depuis l'émission.</div><?php endif; ?>
+    <?php elseif (isset($issued[$v['id']])): ?>
+      <div class="vk-note">Reçu marqué « émis » à la main le <?= $h(date('d/m/Y', strtotime($issued[$v['id']]))) ?>. Annulez la marque dans la liste pour l'émettre ici.</div>
+    <?php elseif ($canIssue && $ready && $total > 0 && $year <= (int)date('Y')): $adr = km_receipt_address($pdo, $v['id']); ?>
+      <form method="post" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin:0;" onsubmit="return confirm('Émettre un reçu fiscal de <?= $h($eur($total)) ?> ? Le bénévole doit avoir signé sa renonciation au remboursement.');">
+        <input type="hidden" name="csrf" value="<?= $h($csrf) ?>"><input type="hidden" name="action" value="issue"><input type="hidden" name="year" value="<?= $year ?>"><input type="hidden" name="volunteer_id" value="<?= $v['id'] ?>">
+        <label style="flex:2 1 220px;font-size:12px;">Adresse<input class="tu-input" name="address" required maxlength="255" value="<?= $h($adr['address']) ?>"></label>
+        <label style="flex:0 1 110px;font-size:12px;">Code postal<input class="tu-input" name="postal_code" required maxlength="10" value="<?= $h($adr['postal_code']) ?>"></label>
+        <label style="flex:1 1 150px;font-size:12px;">Ville<input class="tu-input" name="city" required maxlength="100" value="<?= $h($adr['city']) ?>"></label>
+        <button class="tu-btn tu-btn-p tu-btn-sm">Émettre le reçu fiscal (<?= $eur($total) ?>)</button>
+      </form>
+      <?php if ($year === (int)date('Y')): ?><div class="vk-note">Un seul reçu par bénévole et par année : à émettre une fois l'année terminée pour ne rien oublier.</div><?php endif; ?>
+    <?php endif; ?>
+    </div>
     <table class="tu-tbl vk-tbl"><thead><tr><th>Date</th><th>Événement</th><th>Type</th><th class="num">Heures</th><th class="num">Km</th><th class="num">Montant</th></tr></thead><tbody>
     <?php foreach ($v['events'] as $e): ?>
       <tr><td><?= $h(date('d/m/Y', strtotime($e['date']))) ?></td><td><?= $h($e['title']) ?></td><td><?= $h($types[$e['type']] ?? $e['type']) ?></td>
@@ -269,10 +319,11 @@ ob_start();
     <?php foreach ($byVol as $v): ?>
       <tr><td><strong><?= $h($v['name']) ?></strong></td><td class="num"><?= count($v['events']) ?></td><td class="num"><?= $fmt1($v['minutes'] / 60) ?> h</td>
       <td class="num"><?= $fmt1($v['km']) ?></td><td class="num"><?= $eur($v['km'] * $rate) ?></td>
-      <?php if ($rcReady): $is = isset($issued[$v['id']]); ?><td style="white-space:nowrap;">
+      <?php if ($rcReady): $is = isset($issued[$v['id']]); $don = $donByVol[$v['id']] ?? null; ?><td style="white-space:nowrap;"><?php if ($don): ?>
+        <span class="tu-bdg tu-bdg-green"><?= $h($don['receipt_number']) ?> · <?= $h(date('d/m/Y', strtotime($don['receipt_date']))) ?></span><?php else: ?>
         <form method="post" style="display:inline-flex;gap:8px;align-items:center;margin:0;"><input type="hidden" name="csrf" value="<?= $h($csrf) ?>"><input type="hidden" name="action" value="receipt"><input type="hidden" name="year" value="<?= $year ?>"><input type="hidden" name="volunteer_id" value="<?= $v['id'] ?>"><input type="hidden" name="set" value="<?= $is ? '0' : '1' ?>">
         <?php if ($is): ?><span class="tu-bdg tu-bdg-green">Émis le <?= $h(date('d/m/Y', strtotime($issued[$v['id']]))) ?></span><button class="tu-btn tu-btn-s tu-btn-sm" title="Annuler">×</button>
-        <?php else: ?><button class="tu-btn tu-btn-s tu-btn-sm">Marquer émis</button><?php endif; ?></form></td><?php endif; ?>
+        <?php else: ?><button class="tu-btn tu-btn-s tu-btn-sm" title="Reçu fait en dehors du module Dons">Marquer émis</button><?php endif; ?></form><?php endif; ?></td><?php endif; ?>
       <td style="text-align:right;"><a href="?year=<?= $year ?>&amp;id=<?= $v['id'] ?>" class="tu-btn tu-btn-s tu-btn-sm">Détail</a></td></tr>
     <?php endforeach; ?></tbody></table><?php endif; ?>
   </div>

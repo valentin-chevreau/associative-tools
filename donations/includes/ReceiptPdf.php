@@ -4,9 +4,12 @@ declare(strict_types=1);
 // donations/includes/ReceiptPdf.php — PDF du reçu fiscal (A4, tFPDF + Liberation Sans, UTF-8).
 
 require_once dirname(__DIR__, 2) . '/shared/lib/TuPdf.php';
+require_once dirname(__DIR__, 2) . '/shared/lib/PdfStamp.php';
 
 final class ReceiptPdf extends TuPdf
 {
+    use PdfStamp;
+
     private const LABEL_W = 37.0;
 
     /** @var array<string,mixed> */
@@ -24,6 +27,7 @@ final class ReceiptPdf extends TuPdf
     {
         $pdf = new self();
         $pdf->d = $d;
+        $pdf->initStamp($d['stamp'] ?? null);
         $pdf->SetTitle('Reçu fiscal ' . $d['number'], true);
         $pdf->SetAuthor((string)$d['org_name'], true);
         $pdf->AddPage();
@@ -168,6 +172,10 @@ final class ReceiptPdf extends TuPdf
         $this->Cell(170, 5, "Pour l'association,", 0, 1);
 
         $sig = $d['signatory'];
+        if ($this->stampOn) {
+            [$sw, $sh] = $this->stampSize();
+            $this->stamp(95, min($this->GetY() - 4, 276 - $sh));   // à droite de la signature, sans déborder sur le pied
+        }
         $this->SetX(20);
         if ($sig) {
             // « Prénom NOM, fonction » puis la signature dessous

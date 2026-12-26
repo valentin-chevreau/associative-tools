@@ -1941,6 +1941,10 @@ $indexUrl = function_exists('suite_url') ? suite_url('/index.php') : (suite_base
     </ul>
   </div>
 
+  <!-- Tampon : visible à l'impression uniquement -->
+  <div class="cra-stamp"><?php if (is_file(__DIR__ . '/../shared/stamp.php')) { require_once __DIR__ . '/../shared/stamp.php'; echo suite_stamp_block($pdo); } ?></div>
+  <style>.cra-stamp{display:none}@media print{.cra-stamp{display:block}}</style>
+
   <!-- ───────────── Partage ───────────── -->
   <div class="tu-card cra-pad" style="margin-top:14px;">
     <div class="cra-title">Partager ce compte-rendu</div>

@@ -201,6 +201,8 @@ if (!function_exists('receipt_clean')) {
             if (!empty($d['no_counterpart'])) {
                 $out[] = "Le donateur déclare n'avoir reçu aucune contrepartie directe de l'organisme en échange de ce don.";
             }
+        } elseif (!empty($d['is_abandon'])) {
+            $out[] = "Le présent reçu atteste que le bénévole mentionné a engagé, pour l'activité de l'organisme ci-dessus, des frais de déplacement dont il a expressément renoncé au remboursement, les lui abandonnant à titre de don. Aucune somme n'a été versée.";
         } else {
             $out[] = "Le présent reçu atteste que l'organisme ci-dessus a reçu un don en numéraire du donateur mentionné.";
         }
@@ -289,8 +291,13 @@ if (!function_exists('receipt_clean')) {
         $doneAt = receipt_upper((string)($config['org_receipt_city'] ?? ''));
         if ($doneAt === '') $doneAt = receipt_upper(receipt_city_name(receipt_lines((string)($config['org_city'] ?? ''))[0] ?? ''));
 
+        // Abandon de frais par un bénévole : aucun argent n'a circulé.
+        $isAbandon = !$isInKind && array_keys($payments) === ['Abandon de frais'];
+        if ($isAbandon) $payments = [];
+
         $d = [
             'id'            => $id,
+            'is_abandon'    => $isAbandon,
             'don'           => $don,
             'number'        => (string)($don['receipt_number'] ?? ''),
             'receipt_date'  => $receiptDate !== '' ? date('d/m/Y', strtotime($receiptDate)) : date('d/m/Y'),
@@ -310,7 +317,7 @@ if (!function_exists('receipt_clean')) {
             'donor_email'   => trim((string)($don['donor_email'] ?? '')),
             'donor_lines'   => $donorLines,
             'kind'          => $kind,
-            'kind_label'    => $isInKind ? ($kind === 'services' ? "Don en nature : prestation / mécénat de compétences" : 'Don en nature') : 'Don en numéraire',
+            'kind_label'    => $isAbandon ? 'Frais engagés par un bénévole (renonciation au remboursement)' : ($isInKind ? ($kind === 'services' ? "Don en nature : prestation / mécénat de compétences" : 'Don en nature') : 'Don en numéraire'),
             'is_in_kind'    => $isInKind,
             'items'         => $items,
             'grouped'       => count($items) > 1,
@@ -324,6 +331,9 @@ if (!function_exists('receipt_clean')) {
             'signatory'     => receipt_signatory($pdo),
         ];
         $d['legal'] = receipt_legal_paragraphs($d);
+        $stampFile = dirname(__DIR__, 2) . '/shared/stamp.php';
+        $d['stamp'] = null;
+        if (is_file($stampFile)) { require_once $stampFile; $d['stamp'] = suite_stamp_data($pdo, $d['receipt_date']); }
         return $d;
     }
 
@@ -351,6 +361,15 @@ if (!function_exists('receipt_clean')) {
             return ['name' => (string)$r['full_name'], 'role' => (string)$r['role'], 'path' => $abs];
         }
         return null;
+    }
+
+    /** Numéro de reçu suivant pour une année : RF-AAAA-0001 (même série que le module Dons). */
+    function receipt_next_number(PDO $pdo, int $year): string {
+        $prefix = sprintf('RF-%04d-', $year);
+        $st = $pdo->prepare('SELECT receipt_number FROM donations WHERE receipt_number LIKE :p ORDER BY receipt_number DESC LIMIT 1');
+        $st->execute(['p' => $prefix . '%']);
+        $tail = substr((string)($st->fetchColumn() ?: ''), strlen($prefix));
+        return $prefix . str_pad((string)((ctype_digit($tail) ? (int)$tail : 0) + 1), 4, '0', STR_PAD_LEFT);
     }
 
     /** Dernier envoi par e-mail de ce reçu (journal d'audit), ou null. */

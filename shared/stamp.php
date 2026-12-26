@@ -10,25 +10,31 @@ declare(strict_types=1);
 if (!function_exists('suite_org') && is_file(__DIR__ . '/org.php')) require_once __DIR__ . '/org.php';
 
 if (!function_exists('suite_stamp_html')) {
-    /**
-     * @param string $date  date affichée sur le tampon généré (jj/mm/aaaa)
-     * @return string HTML (img ou svg) ; chaîne vide si le tampon est désactivé ou indisponible
-     */
-    function suite_stamp_html(PDO $pdo, string $date): string {
-        try {
-            $s = $pdo->query("SELECT * FROM document_settings WHERE id = 1")->fetch(PDO::FETCH_ASSOC);
-        } catch (Throwable) { return ''; }
-        if (!$s || !array_key_exists('stamp_enabled', $s) || empty($s['stamp_enabled'])) return '';
+    /** Connexion à utiliser quand l'appelant n'en fournit pas. */
+    function suite_stamp_pdo(?PDO $pdo): ?PDO {
+        if ($pdo) return $pdo;
+        if (!function_exists('suite_pdo') && is_file(__DIR__ . '/db.php')) require_once __DIR__ . '/db.php';
+        return function_exists('suite_pdo') ? suite_pdo() : null;
+    }
 
-        $e = static fn(string $t): string => htmlspecialchars($t, ENT_QUOTES, 'UTF-8');
+    /**
+     * Contenu du tampon (image ou lignes), ou null s'il est désactivé.
+     * @return array{img:?string,lines:string[],scale:float}|null
+     */
+    function suite_stamp_data(?PDO $pdo, string $date): ?array {
+        try {
+            $pdo = suite_stamp_pdo($pdo);
+            if (!$pdo) return null;
+            $s = $pdo->query("SELECT * FROM document_settings WHERE id = 1")->fetch(PDO::FETCH_ASSOC);
+        } catch (Throwable) { return null; }
+        if (!$s || !array_key_exists('stamp_enabled', $s) || empty($s['stamp_enabled'])) return null;
+
+        $img = null;
         $path = (string)($s['stamp_path'] ?? '');
         if ($path !== '') {
             $abs = realpath(dirname(__DIR__) . '/documents/' . $path);
             $root = realpath(dirname(__DIR__) . '/documents/uploads');
-            if ($abs && $root && str_starts_with($abs, $root . DIRECTORY_SEPARATOR) && is_file($abs)) {
-                $mime = ['png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'webp' => 'image/webp'][strtolower(pathinfo($abs, PATHINFO_EXTENSION))] ?? '';
-                if ($mime !== '') return '<img alt="Tampon" style="height:' . round(80 * ((int)($s['stamp_scale'] ?? 100)) / 100) . 'px;max-width:220px;object-fit:contain;" src="data:' . $mime . ';base64,' . base64_encode((string)file_get_contents($abs)) . '">';
-            }
+            if ($abs && $root && str_starts_with($abs, $root . DIRECTORY_SEPARATOR) && is_file($abs)) $img = $abs;
         }
 
         $ids = '';
@@ -43,14 +49,37 @@ if (!function_exists('suite_stamp_html')) {
         }
         $scale = max(0.5, min(1.5, ((int)($s['stamp_scale'] ?? 100)) / 100));
         $split = static fn(string $t): array => array_values(array_filter(array_map('trim', preg_split('/\R/u', $t) ?: []), static fn(string $l): bool => $l !== ''));
+        // Nom et adresse : réglages du module Documents, sinon ceux de l'association.
+        $org = [];
+        if (function_exists('suite_org')) { try { $org = suite_org($pdo); } catch (Throwable) {} }
+        $name = trim((string)($s['association_name'] ?? ''));
+        if ($name === '' && ($org['org_name'] ?? '') !== 'ASSOCIATION') $name = trim((string)($org['org_name'] ?? ''));
         $address = trim((string)($s['address'] ?? ''));
+        if ($address === '') $address = trim((string)($org['org_address'] ?? ''));
         if ($address !== '' && !preg_match('/\R/u', $address)) $address = preg_replace('/,\s*(?=\d{5}\b)/u', "\n", $address) ?? $address;
         $lines = array_slice(array_values(array_filter(array_merge(
-            [mb_strtoupper(trim((string)($s['association_name'] ?? ''))), trim((string)($s['association_subtitle'] ?? ''))],
+            [mb_strtoupper($name), trim((string)($s['association_subtitle'] ?? ''))],
             $split($address), [$ids], $split((string)($s['stamp_extra'] ?? '')), [$date]
         ), static fn(string $l): bool => $l !== '')), 0, 9);
-        if (!$lines) return '';
+        if (!$lines && $img === null) return null;
+        return ['img' => $img, 'lines' => $lines, 'scale' => $scale];
+    }
 
+    /**
+     * @param string $date  date affichée sur le tampon généré (jj/mm/aaaa)
+     * @return string HTML (img ou svg) ; chaîne vide si le tampon est désactivé ou indisponible
+     */
+    function suite_stamp_html(?PDO $pdo, string $date): string {
+        if (($_GET['stamp'] ?? '') === '0') return '';
+        $data = suite_stamp_data($pdo, $date);
+        if (!$data) return '';
+        $scale = $data['scale']; $lines = $data['lines'];
+        $e = static fn(string $t): string => htmlspecialchars($t, ENT_QUOTES, 'UTF-8');
+        if ($data['img'] !== null) {
+            $mime = ['png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'webp' => 'image/webp'][strtolower(pathinfo($data['img'], PATHINFO_EXTENSION))] ?? '';
+            if ($mime !== '') return '<img alt="Tampon" style="height:' . round(80 * $scale) . 'px;max-width:220px;object-fit:contain;" src="data:' . $mime . ';base64,' . base64_encode((string)file_get_contents($data['img'])) . '">';
+        }
+        if (!$lines) return '';
         $uid = 'st' . substr(md5(implode('|', $lines)), 0, 6);
         $H = max(130, 30 + 19 * count($lines));
         $svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 230 ' . $H . '" width="' . round(190 * $scale) . '" height="' . round(190 * $scale * $H / 230) . '" role="img" aria-label="Tampon" style="transform:rotate(-4deg);">'
@@ -76,5 +105,11 @@ if (!function_exists('suite_stamp_html')) {
         }
         $svg .= '</g><g filter="url(#' . $uid . ')">' . $txt . $dots . '</g>';
         return $svg . '</svg>';
+    }
+
+    /** Bloc prêt à poser dans une page imprimable, aligné à droite (vide si tampon désactivé). */
+    function suite_stamp_block(?PDO $pdo = null): string {
+        $h = suite_stamp_html($pdo, date('d/m/Y'));
+        return $h === '' ? '' : '<div style="display:flex;justify-content:flex-end;margin:12px 6px;break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact;">' . $h . '</div>';
     }
 }
