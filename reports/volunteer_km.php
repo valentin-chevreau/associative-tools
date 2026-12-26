@@ -22,6 +22,7 @@ if (empty($_SESSION['rep_csrf'])) $_SESSION['rep_csrf'] = bin2hex(random_bytes(2
 $csrf = (string)$_SESSION['rep_csrf'];
 
 $ready = rep_table_exists($pdo, 'volunteer_km_bareme') && rep_table_exists($pdo, 'volunteer_km_rate');
+$rcReady = $ready && rep_table_exists($pdo, 'volunteer_km_receipts');
 
 // Types d'événements connus (libellés) + types réellement utilisés.
 $types = [];
@@ -33,6 +34,17 @@ try {
 } catch (Throwable) {}
 
 $flash = '';
+if ($rcReady && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'receipt') {
+    if (!hash_equals($csrf, (string)($_POST['csrf'] ?? ''))) { http_response_code(400); exit('Session expirée : rechargez la page.'); }
+    $rv = (int)($_POST['volunteer_id'] ?? 0);
+    if ($rv > 0) {
+        if (($_POST['set'] ?? '') === '1') $pdo->prepare("INSERT IGNORE INTO volunteer_km_receipts (year, volunteer_id) VALUES (?, ?)")->execute([$year, $rv]);
+        else $pdo->prepare("DELETE FROM volunteer_km_receipts WHERE year = ? AND volunteer_id = ?")->execute([$year, $rv]);
+        if (function_exists('audit_log')) audit_log('reports', 'update', 'km_receipt', $rv, 'Reçu ' . $year, ['emis' => ($_POST['set'] ?? '') === '1']);
+    }
+    header('Location: ' . $base . '/volunteer_km.php?year=' . $year . ($vid ? '&id=' . $vid : ''));
+    exit;
+}
 if ($ready && $_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!hash_equals($csrf, (string)($_POST['csrf'] ?? ''))) { http_response_code(400); exit('Session expirée : rechargez la page.'); }
     $num = static fn($v): float => max(0.0, min(9999.0, (float)str_replace(',', '.', trim((string)$v))));
@@ -55,6 +67,13 @@ if ($ready) {
     $st = $pdo->prepare("SELECT eur_per_km FROM volunteer_km_rate WHERE year = ?");
     $st->execute([$year]);
     $rate = (float)($st->fetchColumn() ?: 0);
+}
+
+$issued = [];
+if ($rcReady) {
+    $q = $pdo->prepare("SELECT volunteer_id, issued_at FROM volunteer_km_receipts WHERE year = ?");
+    $q->execute([$year]);
+    foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) $issued[(int)$r['volunteer_id']] = (string)$r['issued_at'];
 }
 
 // Présences de l'année, regroupées par (bénévole, événement) : un déplacement par événement, même s'il y a plusieurs créneaux.
@@ -87,6 +106,28 @@ uasort($byVol, static fn($a, $b) => [$b['km'], $b['minutes']] <=> [$a['km'], $a[
 $fmt1 = static fn($n): string => number_format((float)$n, 1, ',', ' ');
 $eur  = static fn($n): string => number_format((float)$n, 2, ',', ' ') . ' €';
 $cell = static function ($v): string { $v = (string)$v; return $v !== '' && strpbrk($v[0], "=+-@\t\r") !== false ? "'" . $v : $v; };
+
+if (($_GET['print'] ?? '') === '1' && $vid && isset($byVol[$vid])) {
+    $v = $byVol[$vid];
+    $org = function_exists('suite_org_label') ? suite_org_label() : 'Association';
+    ?><!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Frais de déplacement <?= $year ?> — <?= $h($v['name']) ?></title>
+<style>body{font:14px/1.5 -apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#1a1510;max-width:760px;margin:30px auto;padding:0 20px}
+h1{font-size:20px;margin:0 0 4px}table{width:100%;border-collapse:collapse;margin:16px 0}th,td{border:1px solid #cfc5b6;padding:6px 8px;text-align:left}
+th.n,td.n{text-align:right;white-space:nowrap}.sig{display:flex;gap:40px;margin-top:40px}.sig div{flex:1;border-top:1px solid #1a1510;padding-top:6px;font-size:12px}
+.noprint{margin-bottom:16px}@media print{.noprint{display:none}}</style></head><body>
+<div class="noprint"><button onclick="window.print()">Imprimer / enregistrer en PDF</button></div>
+<h1><?= $h($org) ?></h1>
+<div>Relevé des déplacements bénévoles — année <?= $year ?></div>
+<p><b>Bénévole :</b> <?= $h($v['name']) ?></p>
+<table><thead><tr><th>Date</th><th>Événement</th><th class="n">Km</th><th class="n">Montant</th></tr></thead><tbody>
+<?php foreach ($v['events'] as $e): ?><tr><td><?= $h(date('d/m/Y', strtotime($e['date']))) ?></td><td><?= $h($e['title']) ?></td><td class="n"><?= $fmt1($e['km']) ?></td><td class="n"><?= $eur($e['km'] * $rate) ?></td></tr><?php endforeach; ?>
+<tr><th colspan="2">Total</th><th class="n"><?= $fmt1($v['km']) ?></th><th class="n"><?= $eur($v['km'] * $rate) ?></th></tr></tbody></table>
+<p>Tarif appliqué : <?= number_format($rate, 3, ',', ' ') ?> € par kilomètre.</p>
+<p>Je soussigné(e) <b><?= $h($v['name']) ?></b> certifie avoir engagé ces frais de déplacement à titre personnel pour les activités de l'association et <b>renonce expressément à leur remboursement</b>, que je laisse à l'association à titre de don.</p>
+<div class="sig"><div>Date et signature du bénévole</div><div>Pour l'association (nom, fonction, signature)</div></div>
+</body></html><?php
+    exit;
+}
 
 if (($_GET['export'] ?? '') === 'csv') {
     if (function_exists('audit_log')) audit_log('reports', 'export', 'km_presences', $vid ?: null, 'Présences et barème km ' . $year);
@@ -159,6 +200,7 @@ ob_start();
 <?php if ($vid && isset($byVol[$vid])): $v = $byVol[$vid]; ?>
   <div class="tu-card" style="overflow-x:auto;">
     <div class="vk-pad"><b><?= $h($v['name']) ?></b> — <?= count($v['events']) ?> événement<?= count($v['events']) > 1 ? 's' : '' ?>, <?= $fmt1($v['minutes'] / 60) ?> h, <?= $fmt1($v['km']) ?> km forfaitaires<?= $rate > 0 ? ', ' . $eur($v['km'] * $rate) : '' ?>
+      · <a href="?year=<?= $year ?>&amp;id=<?= $v['id'] ?>&amp;print=1" target="_blank" rel="noopener" style="color:var(--tu-amber-600);font-weight:700;">Fiche à imprimer</a>
       · <a href="?year=<?= $year ?>" style="color:var(--tu-amber-600);font-weight:700;">← Tous les bénévoles</a></div>
     <table class="tu-tbl vk-tbl"><thead><tr><th>Date</th><th>Événement</th><th>Type</th><th class="num">Heures</th><th class="num">Km</th><th class="num">Montant</th></tr></thead><tbody>
     <?php foreach ($v['events'] as $e): ?>
@@ -169,10 +211,14 @@ ob_start();
 <?php else: ?>
   <div class="tu-card" style="overflow-x:auto;">
     <?php if (!$byVol): ?><div class="vk-pad" style="color:var(--tu-ink-400);font-size:13px;">Aucune présence enregistrée sur cette période.</div><?php else: ?>
-    <table class="tu-tbl vk-tbl"><thead><tr><th>Bénévole</th><th class="num">Événements</th><th class="num">Heures</th><th class="num">Km forfaitaires</th><th class="num">Montant</th><th></th></tr></thead><tbody>
+    <table class="tu-tbl vk-tbl"><thead><tr><th>Bénévole</th><th class="num">Événements</th><th class="num">Heures</th><th class="num">Km forfaitaires</th><th class="num">Montant</th><?php if ($rcReady): ?><th>Reçu <?= $year ?></th><?php endif; ?><th></th></tr></thead><tbody>
     <?php foreach ($byVol as $v): ?>
       <tr><td><strong><?= $h($v['name']) ?></strong></td><td class="num"><?= count($v['events']) ?></td><td class="num"><?= $fmt1($v['minutes'] / 60) ?> h</td>
       <td class="num"><?= $fmt1($v['km']) ?></td><td class="num"><?= $eur($v['km'] * $rate) ?></td>
+      <?php if ($rcReady): $is = isset($issued[$v['id']]); ?><td style="white-space:nowrap;">
+        <form method="post" style="display:inline-flex;gap:8px;align-items:center;margin:0;"><input type="hidden" name="csrf" value="<?= $h($csrf) ?>"><input type="hidden" name="action" value="receipt"><input type="hidden" name="year" value="<?= $year ?>"><input type="hidden" name="volunteer_id" value="<?= $v['id'] ?>"><input type="hidden" name="set" value="<?= $is ? '0' : '1' ?>">
+        <?php if ($is): ?><span class="tu-bdg tu-bdg-green">Émis le <?= $h(date('d/m/Y', strtotime($issued[$v['id']]))) ?></span><button class="tu-btn tu-btn-s tu-btn-sm" title="Annuler">×</button>
+        <?php else: ?><button class="tu-btn tu-btn-s tu-btn-sm">Marquer émis</button><?php endif; ?></form></td><?php endif; ?>
       <td style="text-align:right;"><a href="?year=<?= $year ?>&amp;id=<?= $v['id'] ?>" class="tu-btn tu-btn-s tu-btn-sm">Détail</a></td></tr>
     <?php endforeach; ?></tbody></table><?php endif; ?>
   </div>
