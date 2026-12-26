@@ -110,6 +110,7 @@ $cell = static function ($v): string { $v = (string)$v; return $v !== '' && strp
 if (($_GET['print'] ?? '') === '1' && $vid && isset($byVol[$vid])) {
     $v = $byVol[$vid];
     require_once dirname(__DIR__) . '/shared/stamp.php';
+    if (!function_exists('suite_org') && is_file(dirname(__DIR__) . '/shared/org.php')) require_once dirname(__DIR__) . '/shared/org.php';
     $o = [];
     if (function_exists('suite_org')) { try { $o = suite_org($pdo); } catch (Throwable) {} }
     $org = trim((string)($o['org_name'] ?? '')) !== '' && ($o['org_name'] ?? '') !== 'ASSOCIATION' ? (string)$o['org_name'] : (function_exists('suite_org_label') ? suite_org_label() : 'Association');
@@ -153,7 +154,7 @@ table{width:100%;border-collapse:collapse;margin:8px 0}th,td{padding:6px 9px;bor
 th.n,td.n{text-align:right;white-space:nowrap}tr.tot td{font-weight:700;border-top:2px solid #1e3a5f;border-bottom:0;background:#faf6ef}
 .sum{margin:14px 0;padding:12px 14px;border:1.5px solid #1e3a5f;border-radius:8px}.sum b{font-size:15px}
 .don{margin:16px 0;font-size:13px}.rec{margin:12px 0;color:#6b5c47;font-size:12px}
-.sig{display:grid;grid-template-columns:1fr 1fr;gap:36px;margin-top:30px}.sig>div{min-height:150px;border-top:1px solid #1a1510;padding-top:6px;font-size:12px;position:relative}
+.sig{display:grid;grid-template-columns:1fr 1fr;gap:36px;margin-top:30px}.sig>div{min-height:200px;border-top:1px solid #1a1510;padding-top:6px;font-size:12px;position:relative}
 .stp{position:absolute;right:0;top:40px}.ft{margin-top:26px;border-top:1px solid #e8ddd0;padding-top:8px;font-size:10.5px;color:#9a8c78;text-align:center}
 .noprint{margin-bottom:14px;display:flex;gap:10px}.noprint a,.noprint button{font:inherit;padding:6px 12px;border:1px solid #cfc5b6;background:#fff;border-radius:7px;cursor:pointer;color:inherit;text-decoration:none}
 @media print{.noprint{display:none}body{margin:0;max-width:none;padding:0}}

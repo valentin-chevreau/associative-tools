@@ -7,6 +7,8 @@ declare(strict_types=1);
  * Même rendu que le tampon des PDF du module Documents.
  */
 
+if (!function_exists('suite_org') && is_file(__DIR__ . '/org.php')) require_once __DIR__ . '/org.php';
+
 if (!function_exists('suite_stamp_html')) {
     /**
      * @param string $date  date affichée sur le tampon généré (jj/mm/aaaa)
@@ -29,8 +31,6 @@ if (!function_exists('suite_stamp_html')) {
             }
         }
 
-        $parts = preg_split('/[\r\n,]+/', trim((string)($s['address'] ?? ''))) ?: [];
-        $city = trim((string)preg_replace('/^\d{4,5}\s*/', '', trim((string)end($parts))));
         $ids = '';
         if (function_exists('suite_org')) {
             try {
@@ -42,34 +42,36 @@ if (!function_exists('suite_stamp_html')) {
             } catch (Throwable) {}
         }
         $scale = max(0.5, min(1.5, ((int)($s['stamp_scale'] ?? 100)) / 100));
-        $lines = array_values(array_filter([
-            mb_strtoupper(trim((string)($s['association_name'] ?? ''))),
-            trim((string)($s['association_subtitle'] ?? '')),
-            $ids,
-            trim(($city !== '' ? $city . ' · ' : '') . $date),
-        ], static fn(string $l): bool => $l !== ''));
+        $split = static fn(string $t): array => array_values(array_filter(array_map('trim', preg_split('/\R/u', $t) ?: []), static fn(string $l): bool => $l !== ''));
+        $address = trim((string)($s['address'] ?? ''));
+        if ($address !== '' && !preg_match('/\R/u', $address)) $address = preg_replace('/,\s*(?=\d{5}\b)/u', "\n", $address) ?? $address;
+        $lines = array_slice(array_values(array_filter(array_merge(
+            [mb_strtoupper(trim((string)($s['association_name'] ?? ''))), trim((string)($s['association_subtitle'] ?? ''))],
+            $split($address), [$ids], $split((string)($s['stamp_extra'] ?? '')), [$date]
+        ), static fn(string $l): bool => $l !== '')), 0, 9);
         if (!$lines) return '';
 
         $uid = 'st' . substr(md5(implode('|', $lines)), 0, 6);
-        $svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 230 130" width="' . round(190 * $scale) . '" height="' . round(190 * $scale * 130 / 230) . '" role="img" aria-label="Tampon" style="transform:rotate(-4deg);">'
+        $H = max(130, 30 + 19 * count($lines));
+        $svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 230 ' . $H . '" width="' . round(190 * $scale) . '" height="' . round(190 * $scale * $H / 230) . '" role="img" aria-label="Tampon" style="transform:rotate(-4deg);">'
              . '<defs><filter id="' . $uid . '" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="4" result="n"/>'
              . '<feDisplacementMap in="SourceGraphic" in2="n" scale="1.6"/></filter></defs>'
              . '<g filter="url(#' . $uid . ')" fill="none" stroke="#1f3a8a">'
-             . '<rect x="3" y="3" width="224" height="124" rx="3" stroke-width="3.2" opacity=".85"/>'
-             . '<rect x="10" y="10" width="210" height="110" rx="2" stroke-width="1" opacity=".75"/>';
+             . '<rect x="3" y="3" width="224" height="' . ($H - 6) . '" rx="3" stroke-width="3.2" opacity=".85"/>'
+             . '<rect x="10" y="10" width="210" height="' . ($H - 20) . '" rx="2" stroke-width="1" opacity=".75"/>';
         $n = count($lines);
-        $slot = 100 / max(3, $n);
+        $slot = ($H - 30) / max(3, $n);
         $txt = '';
         foreach ($lines as $i => $l) {
             $size = $i === 0 ? 17 : 12.5;
             $size = min($size, 196 / max(1, mb_strlen($l) * 0.6));
-            $y = 18 + $slot * ($i + 0.8) + ($n < 3 ? $slot / 2 : 0);
+            $y = 15 + $slot * ($i + 0.8) + ($n < 3 ? $slot / 2 : 0);
             $txt .= '<text x="115" y="' . round($y, 1) . '" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-size="' . round($size, 1) . '" font-weight="' . ($i === 0 ? '700' : '400') . '" fill="#1f3a8a" stroke="none" opacity=".88">' . $e($l) . '</text>';
         }
         $seed = crc32(implode('|', $lines)); $dots = '';
         for ($k = 0; $k < 28; $k++) {
             $seed = ($seed * 1103515245 + 12345) & 0x7fffffff; $px = 12 + ($seed % 1000) / 1000 * 206;
-            $seed = ($seed * 1103515245 + 12345) & 0x7fffffff; $py = 12 + ($seed % 1000) / 1000 * 106;
+            $seed = ($seed * 1103515245 + 12345) & 0x7fffffff; $py = 12 + ($seed % 1000) / 1000 * ($H - 24);
             $dots .= '<circle cx="' . round($px, 1) . '" cy="' . round($py, 1) . '" r="0.9" fill="#1f3a8a" stroke="none" opacity=".35"/>';
         }
         $svg .= '</g><g filter="url(#' . $uid . ')">' . $txt . $dots . '</g>';
