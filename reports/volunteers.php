@@ -68,6 +68,7 @@ ob_start();
   <div class="tu-topbar-acts">
     <a class="tu-btn tu-btn-s tu-btn-sm" href="<?= rep_h($base) ?>/volunteers.php?year=<?= $year - 1 ?>">← <?= $year - 1 ?></a>
     <a class="tu-btn tu-btn-s tu-btn-sm" href="<?= rep_h($base) ?>/volunteers.php?year=<?= $year + 1 ?>"><?= $year + 1 ?> →</a>
+    <a class="tu-btn tu-btn-s tu-btn-sm" href="<?= rep_h($base) ?>/volunteer_km.php?year=<?= $year ?>">Présences et km</a>
     <a class="tu-btn tu-btn-s tu-btn-sm" href="<?= rep_h($base) ?>/index.php">← Rapports</a>
   </div>
 </div>
