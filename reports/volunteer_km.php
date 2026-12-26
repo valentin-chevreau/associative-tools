@@ -109,24 +109,75 @@ $cell = static function ($v): string { $v = (string)$v; return $v !== '' && strp
 
 if (($_GET['print'] ?? '') === '1' && $vid && isset($byVol[$vid])) {
     $v = $byVol[$vid];
-    $org = function_exists('suite_org_label') ? suite_org_label() : 'Association';
     require_once dirname(__DIR__) . '/shared/stamp.php';
-    $stamp = suite_stamp_html($pdo, date('d/m/Y'));
-    ?><!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Frais de déplacement <?= $year ?> — <?= $h($v['name']) ?></title>
-<style>body{font:14px/1.5 -apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#1a1510;max-width:760px;margin:30px auto;padding:0 20px}
-h1{font-size:20px;margin:0 0 4px}table{width:100%;border-collapse:collapse;margin:16px 0}th,td{border:1px solid #cfc5b6;padding:6px 8px;text-align:left}
-th.n,td.n{text-align:right;white-space:nowrap}.sig{display:flex;gap:40px;margin-top:40px}.sig div{flex:1;border-top:1px solid #1a1510;padding-top:6px;font-size:12px}
-.noprint{margin-bottom:16px}@media print{.noprint{display:none}}</style></head><body>
-<div class="noprint"><button onclick="window.print()">Imprimer / enregistrer en PDF</button></div>
-<h1><?= $h($org) ?></h1>
-<div>Relevé des déplacements bénévoles — année <?= $year ?></div>
-<p><b>Bénévole :</b> <?= $h($v['name']) ?></p>
-<table><thead><tr><th>Date</th><th>Événement</th><th class="n">Km</th><th class="n">Montant</th></tr></thead><tbody>
-<?php foreach ($v['events'] as $e): ?><tr><td><?= $h(date('d/m/Y', strtotime($e['date']))) ?></td><td><?= $h($e['title']) ?></td><td class="n"><?= $fmt1($e['km']) ?></td><td class="n"><?= $eur($e['km'] * $rate) ?></td></tr><?php endforeach; ?>
-<tr><th colspan="2">Total</th><th class="n"><?= $fmt1($v['km']) ?></th><th class="n"><?= $eur($v['km'] * $rate) ?></th></tr></tbody></table>
-<p>Tarif appliqué : <?= number_format($rate, 3, ',', ' ') ?> € par kilomètre.</p>
-<p>Je soussigné(e) <b><?= $h($v['name']) ?></b> certifie avoir engagé ces frais de déplacement à titre personnel pour les activités de l'association et <b>renonce expressément à leur remboursement</b>, que je laisse à l'association à titre de don.</p>
-<div class="sig"><div>Date et signature du bénévole</div><div style="position:relative;">Pour l'association (nom, fonction, signature)<?php if ($stamp !== ''): ?><span style="position:absolute;right:0;top:-100px;"><?= $stamp ?></span><?php endif; ?></div></div>
+    $o = [];
+    if (function_exists('suite_org')) { try { $o = suite_org($pdo); } catch (Throwable) {} }
+    $org = trim((string)($o['org_name'] ?? '')) !== '' && ($o['org_name'] ?? '') !== 'ASSOCIATION' ? (string)$o['org_name'] : (function_exists('suite_org_label') ? suite_org_label() : 'Association');
+    $withStamp = ($_GET['stamp'] ?? '1') !== '0';
+    $stamp = $withStamp ? suite_stamp_html($pdo, date('d/m/Y')) : '';
+    // Logo (réglages du module Documents), incorporé à la page
+    $logo = '';
+    try {
+        $lp = (string)($pdo->query("SELECT logo_path FROM document_settings WHERE id = 1")->fetchColumn() ?: '');
+        $abs = $lp !== '' ? realpath(dirname(__DIR__) . '/documents/' . $lp) : false;
+        $root = realpath(dirname(__DIR__) . '/documents/uploads');
+        if ($abs && $root && str_starts_with($abs, $root . DIRECTORY_SEPARATOR) && is_file($abs)) {
+            $mime = ['png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'webp' => 'image/webp'][strtolower(pathinfo($abs, PATHINFO_EXTENSION))] ?? '';
+            if ($mime !== '') $logo = 'data:' . $mime . ';base64,' . base64_encode((string)file_get_contents($abs));
+        }
+    } catch (Throwable) {}
+    $total = round($v['km'] * $rate, 2);
+    $words = static function (int $n) use (&$words): string {
+        $u = ['zéro','un','deux','trois','quatre','cinq','six','sept','huit','neuf','dix','onze','douze','treize','quatorze','quinze','seize','dix-sept','dix-huit','dix-neuf'];
+        $t = [2 => 'vingt', 3 => 'trente', 4 => 'quarante', 5 => 'cinquante', 6 => 'soixante'];
+        if ($n < 20) return $u[$n];
+        if ($n < 70) { $d = intdiv($n, 10); $r = $n % 10; return $t[$d] . ($r === 1 ? ' et un' : ($r ? '-' . $u[$r] : '')); }
+        if ($n < 80) { $r = $n - 60; return 'soixante' . ($r === 11 ? ' et onze' : '-' . $u[$r]); }
+        if ($n < 100) { $r = $n - 80; return 'quatre-vingt' . ($r ? '-' . $u[$r] : 's'); }
+        if ($n < 1000) { $c = intdiv($n, 100); $r = $n % 100; $h = ($c === 1 ? 'cent' : $u[$c] . ' cent') . ($r === 0 && $c > 1 ? 's' : ''); return $r ? $h . ' ' . $words($r) : $h; }
+        $k = intdiv($n, 1000); $r = $n % 1000; $h = ($k === 1 ? 'mille' : $words($k) . ' mille');
+        return $r ? $h . ' ' . $words($r) : $h;
+    };
+    $euros = (int)floor($total); $cents = (int)round(($total - $euros) * 100);
+    $lettres = $words($euros) . ' euro' . ($euros > 1 ? 's' : '') . ($cents ? ' et ' . $words($cents) . ' centime' . ($cents > 1 ? 's' : '') : '');
+    $self = '?year=' . $year . '&id=' . $vid . '&print=1';
+    ?><!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Relevé de déplacements <?= $year ?> — <?= $h($v['name']) ?></title>
+<style>
+@page{size:A4;margin:16mm}
+*{box-sizing:border-box}body{font:13.5px/1.5 -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;color:#1a1510;max-width:780px;margin:24px auto;padding:0 20px}
+.hd{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;border-bottom:2px solid #1e3a5f;padding-bottom:12px;margin-bottom:18px}
+.hd h1{font-size:19px;margin:0;color:#1e3a5f}.hd .meta{font-size:11.5px;color:#7a6c58;margin-top:4px;line-height:1.45}.hd img{max-height:64px;max-width:170px;object-fit:contain}
+h2{font-size:16px;margin:0 0 2px;color:#1e3a5f}.sub{color:#7a6c58;font-size:12.5px;margin-bottom:14px}
+.who{display:grid;grid-template-columns:auto 1fr;gap:2px 14px;margin:0 0 14px;padding:10px 14px;background:#faf6ef;border:1px solid #e8ddd0;border-radius:8px}.who b{color:#7a6c58;font-weight:600}
+table{width:100%;border-collapse:collapse;margin:8px 0}th,td{padding:6px 9px;border-bottom:1px solid #e8ddd0;text-align:left}th{background:#f3ede2;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:#6b5c47}
+th.n,td.n{text-align:right;white-space:nowrap}tr.tot td{font-weight:700;border-top:2px solid #1e3a5f;border-bottom:0;background:#faf6ef}
+.sum{margin:14px 0;padding:12px 14px;border:1.5px solid #1e3a5f;border-radius:8px}.sum b{font-size:15px}
+.don{margin:16px 0;font-size:13px}.rec{margin:12px 0;color:#6b5c47;font-size:12px}
+.sig{display:grid;grid-template-columns:1fr 1fr;gap:36px;margin-top:30px}.sig>div{min-height:110px;border-top:1px solid #1a1510;padding-top:6px;font-size:12px;position:relative}
+.stp{position:absolute;right:0;top:12px}.ft{margin-top:26px;border-top:1px solid #e8ddd0;padding-top:8px;font-size:10.5px;color:#9a8c78;text-align:center}
+.noprint{margin-bottom:14px;display:flex;gap:10px}.noprint a,.noprint button{font:inherit;padding:6px 12px;border:1px solid #cfc5b6;background:#fff;border-radius:7px;cursor:pointer;color:inherit;text-decoration:none}
+@media print{.noprint{display:none}body{margin:0;max-width:none;padding:0}}
+</style></head><body>
+<div class="noprint"><button onclick="window.print()">Imprimer / enregistrer en PDF</button>
+<a href="<?= $h($self . ($withStamp ? '&stamp=0' : '')) ?>"><?= $withStamp ? 'Sans tampon' : 'Avec tampon' ?></a></div>
+<div class="hd"><div><h1><?= $h($org) ?></h1>
+<div class="meta"><?= $h((string)($o['org_status'] ?? '')) ?><?= !empty($o['org_rna']) ? ' · RNA ' . $h((string)$o['org_rna']) : '' ?><?= !empty($o['org_siret']) ? ' · SIRET ' . $h((string)$o['org_siret']) : '' ?><br><?= nl2br($h((string)($o['org_address'] ?? ''))) ?></div></div>
+<?php if ($logo !== ''): ?><img src="<?= $h($logo) ?>" alt=""><?php endif; ?></div>
+
+<h2>Relevé de déplacements bénévoles — abandon de frais</h2>
+<div class="sub">Année <?= $year ?> · établi le <?= date('d/m/Y') ?></div>
+<div class="who"><b>Bénévole</b><span><?= $h($v['name']) ?></span><b>Période</b><span>du 01/01/<?= $year ?> au 31/12/<?= $year ?></span><b>Événements</b><span><?= count($v['events']) ?> (<?= $fmt1($v['minutes'] / 60) ?> h de présence)</span></div>
+
+<table><thead><tr><th>Date</th><th>Événement</th><th>Type</th><th class="n">Km</th><th class="n">Montant</th></tr></thead><tbody>
+<?php foreach ($v['events'] as $e): ?><tr><td><?= $h(date('d/m/Y', strtotime($e['date']))) ?></td><td><?= $h($e['title']) ?></td><td><?= $h($types[$e['type']] ?? $e['type']) ?></td><td class="n"><?= $fmt1($e['km']) ?></td><td class="n"><?= $eur($e['km'] * $rate) ?></td></tr><?php endforeach; ?>
+<tr class="tot"><td colspan="3">Total</td><td class="n"><?= $fmt1($v['km']) ?> km</td><td class="n"><?= $eur($total) ?></td></tr></tbody></table>
+<div class="rec">Tarif appliqué : <?= number_format($rate, 3, ',', ' ') ?> € par kilomètre, selon le barème forfaitaire de l'association (identique pour tous les bénévoles).</div>
+<div class="sum">Montant des frais abandonnés : <b><?= $eur($total) ?></b><br><span style="color:#6b5c47;">Soit : <?= $h($lettres) ?>.</span></div>
+<div class="don">Je soussigné(e) <b><?= $h($v['name']) ?></b> certifie avoir engagé ces frais de déplacement à titre personnel pour les activités de l'association et <b>renonce expressément à leur remboursement</b>, que je laisse à l'association à titre de don.</div>
+<div class="rec">Reçu fiscal n° ………………… émis le ……/……/………</div>
+<div class="sig"><div>Date et signature du bénévole<br><br>Fait à ……………………, le ……/……/………</div>
+<div>Pour l'association (nom, fonction, signature)<?php if ($stamp !== ''): ?><span class="stp"><?= $stamp ?></span><?php endif; ?></div></div>
+<div class="ft">Document établi pour la comptabilité de l'association — à conserver avec le reçu fiscal.</div>
 </body></html><?php
     exit;
 }

@@ -25,30 +25,54 @@ if (!function_exists('suite_stamp_html')) {
             $root = realpath(dirname(__DIR__) . '/documents/uploads');
             if ($abs && $root && str_starts_with($abs, $root . DIRECTORY_SEPARATOR) && is_file($abs)) {
                 $mime = ['png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'webp' => 'image/webp'][strtolower(pathinfo($abs, PATHINFO_EXTENSION))] ?? '';
-                if ($mime !== '') return '<img alt="Tampon" style="height:90px;max-width:220px;object-fit:contain;" src="data:' . $mime . ';base64,' . base64_encode((string)file_get_contents($abs)) . '">';
+                if ($mime !== '') return '<img alt="Tampon" style="height:' . round(80 * ((int)($s['stamp_scale'] ?? 100)) / 100) . 'px;max-width:220px;object-fit:contain;" src="data:' . $mime . ';base64,' . base64_encode((string)file_get_contents($abs)) . '">';
             }
         }
 
         $parts = preg_split('/[\r\n,]+/', trim((string)($s['address'] ?? ''))) ?: [];
         $city = trim((string)preg_replace('/^\d{4,5}\s*/', '', trim((string)end($parts))));
+        $ids = '';
+        if (function_exists('suite_org')) {
+            try {
+                $o = suite_org($pdo);
+                $ids = implode(' · ', array_filter([
+                    trim((string)($o['org_rna'] ?? '')) !== '' ? 'RNA ' . trim((string)$o['org_rna']) : '',
+                    trim((string)($o['org_siret'] ?? '')) !== '' ? 'SIRET ' . trim((string)$o['org_siret']) : '',
+                ]));
+            } catch (Throwable) {}
+        }
+        $scale = max(0.5, min(1.5, ((int)($s['stamp_scale'] ?? 100)) / 100));
         $lines = array_values(array_filter([
             mb_strtoupper(trim((string)($s['association_name'] ?? ''))),
             trim((string)($s['association_subtitle'] ?? '')),
+            $ids,
             trim(($city !== '' ? $city . ' · ' : '') . $date),
         ], static fn(string $l): bool => $l !== ''));
         if (!$lines) return '';
 
-        $svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 230 120" width="200" height="104" role="img" aria-label="Tampon" style="transform:rotate(-5deg);opacity:.85;">'
-             . '<rect x="3" y="3" width="224" height="114" rx="4" fill="none" stroke="#1f3a8a" stroke-width="3"/>'
-             . '<rect x="9" y="9" width="212" height="102" rx="2" fill="none" stroke="#1f3a8a" stroke-width="1"/>';
+        $uid = 'st' . substr(md5(implode('|', $lines)), 0, 6);
+        $svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 230 130" width="' . round(190 * $scale) . '" height="' . round(190 * $scale * 130 / 230) . '" role="img" aria-label="Tampon" style="transform:rotate(-4deg);">'
+             . '<defs><filter id="' . $uid . '" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="4" result="n"/>'
+             . '<feDisplacementMap in="SourceGraphic" in2="n" scale="1.6"/></filter></defs>'
+             . '<g filter="url(#' . $uid . ')" fill="none" stroke="#1f3a8a">'
+             . '<rect x="3" y="3" width="224" height="124" rx="3" stroke-width="3.2" opacity=".85"/>'
+             . '<rect x="10" y="10" width="210" height="110" rx="2" stroke-width="1" opacity=".75"/>';
         $n = count($lines);
+        $slot = 100 / max(3, $n);
+        $txt = '';
         foreach ($lines as $i => $l) {
-            $size = $i === 0 ? 17 : 13;
-            $len = mb_strlen($l);
-            $size = min($size, 200 / max(1, $len * 0.62));
-            $y = 28 + (84 / max(3, $n)) * ($i + 0.8) + ($n < 3 ? 14 : 0);
-            $svg .= '<text x="115" y="' . round($y, 1) . '" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-size="' . round($size, 1) . '" font-weight="' . ($i === 0 ? '700' : '400') . '" fill="#1f3a8a">' . $e($l) . '</text>';
+            $size = $i === 0 ? 17 : 12.5;
+            $size = min($size, 196 / max(1, mb_strlen($l) * 0.6));
+            $y = 18 + $slot * ($i + 0.8) + ($n < 3 ? $slot / 2 : 0);
+            $txt .= '<text x="115" y="' . round($y, 1) . '" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-size="' . round($size, 1) . '" font-weight="' . ($i === 0 ? '700' : '400') . '" fill="#1f3a8a" stroke="none" opacity=".88">' . $e($l) . '</text>';
         }
+        $seed = crc32(implode('|', $lines)); $dots = '';
+        for ($k = 0; $k < 28; $k++) {
+            $seed = ($seed * 1103515245 + 12345) & 0x7fffffff; $px = 12 + ($seed % 1000) / 1000 * 206;
+            $seed = ($seed * 1103515245 + 12345) & 0x7fffffff; $py = 12 + ($seed % 1000) / 1000 * 106;
+            $dots .= '<circle cx="' . round($px, 1) . '" cy="' . round($py, 1) . '" r="0.9" fill="#1f3a8a" stroke="none" opacity=".35"/>';
+        }
+        $svg .= '</g><g filter="url(#' . $uid . ')">' . $txt . $dots . '</g>';
         return $svg . '</svg>';
     }
 }
