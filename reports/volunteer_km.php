@@ -110,6 +110,8 @@ $cell = static function ($v): string { $v = (string)$v; return $v !== '' && strp
 if (($_GET['print'] ?? '') === '1' && $vid && isset($byVol[$vid])) {
     $v = $byVol[$vid];
     $org = function_exists('suite_org_label') ? suite_org_label() : 'Association';
+    require_once dirname(__DIR__) . '/shared/stamp.php';
+    $stamp = suite_stamp_html($pdo, date('d/m/Y'));
     ?><!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Frais de déplacement <?= $year ?> — <?= $h($v['name']) ?></title>
 <style>body{font:14px/1.5 -apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#1a1510;max-width:760px;margin:30px auto;padding:0 20px}
 h1{font-size:20px;margin:0 0 4px}table{width:100%;border-collapse:collapse;margin:16px 0}th,td{border:1px solid #cfc5b6;padding:6px 8px;text-align:left}
@@ -124,7 +126,7 @@ th.n,td.n{text-align:right;white-space:nowrap}.sig{display:flex;gap:40px;margin-
 <tr><th colspan="2">Total</th><th class="n"><?= $fmt1($v['km']) ?></th><th class="n"><?= $eur($v['km'] * $rate) ?></th></tr></tbody></table>
 <p>Tarif appliqué : <?= number_format($rate, 3, ',', ' ') ?> € par kilomètre.</p>
 <p>Je soussigné(e) <b><?= $h($v['name']) ?></b> certifie avoir engagé ces frais de déplacement à titre personnel pour les activités de l'association et <b>renonce expressément à leur remboursement</b>, que je laisse à l'association à titre de don.</p>
-<div class="sig"><div>Date et signature du bénévole</div><div>Pour l'association (nom, fonction, signature)</div></div>
+<div class="sig"><div>Date et signature du bénévole</div><div style="position:relative;">Pour l'association (nom, fonction, signature)<?php if ($stamp !== ''): ?><span style="position:absolute;right:0;top:-100px;"><?= $stamp ?></span><?php endif; ?></div></div>
 </body></html><?php
     exit;
 }
