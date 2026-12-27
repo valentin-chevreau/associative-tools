@@ -7,6 +7,7 @@
  * (voir shared/db_credentials.php). Aucune autre connexion PDO ne doit être créée.
  */
 require_once __DIR__ . '/db_credentials.php';
+require_once __DIR__ . '/org.php';   // nom de l'association, disponible partout
 
 if (!function_exists('suite_pdo')) {
     function suite_pdo(): PDO {

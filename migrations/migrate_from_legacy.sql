@@ -1,4 +1,4 @@
--- Suite Touraine-Ukraine (PREPROD) - Migration v1 (ULTIMATE: CONVERT + COLLATE)
+-- Suite associative (PREPROD) - Migration v1 (ULTIMATE: CONVERT + COLLATE)
 -- Cible: touraineukraine_preprod_suite
 -- Sources: touraineukraine_preprod_planning, touraineukraine_preprod_outilcaisse, touraineukraine_preprod_logistique
 -- Règles:

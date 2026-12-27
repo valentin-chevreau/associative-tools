@@ -90,13 +90,13 @@ if (!function_exists('company_lookup_map')) {
         if (function_exists('curl_init')) {
             $ch = curl_init($url);
             curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 6, CURLOPT_CONNECTTIMEOUT => 4,
-                CURLOPT_HTTPHEADER => ['Accept: application/json'], CURLOPT_USERAGENT => 'Suite-Touraine-Ukraine/1.0']);
+                CURLOPT_HTTPHEADER => ['Accept: application/json'], CURLOPT_USERAGENT => 'Suite-Associative/1.0']);
             $body = curl_exec($ch);
             $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
             curl_close($ch);
             if ($body !== false && $code >= 400) $body = false;
         } else {
-            $ctx = stream_context_create(['http' => ['timeout' => 6, 'header' => "Accept: application/json\r\nUser-Agent: Suite-Touraine-Ukraine/1.0\r\n"]]);
+            $ctx = stream_context_create(['http' => ['timeout' => 6, 'header' => "Accept: application/json\r\nUser-Agent: Suite-Associative/1.0\r\n"]]);
             $body = @file_get_contents($url, false, $ctx);
         }
         if ($body === false) return ['error' => "L'annuaire des entreprises ne répond pas pour le moment. Saisissez les informations à la main."];

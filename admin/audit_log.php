@@ -231,7 +231,7 @@ if ($fEntId > 0) {
 
 $hasFilter = ($fModule || $fAction || $fActor || $fEntity || $fEntId || $fSearch || $fOnly || $fFrom || $fTo || $fPeriod !== '30');
 
-$pageTitle = 'Journal d\'audit — Touraine-Ukraine';
+$pageTitle = 'Journal d\'audit — ' . suite_org_short();
 ?>
 <!doctype html>
 <html lang="fr">

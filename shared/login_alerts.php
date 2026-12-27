@@ -67,7 +67,7 @@ if (!function_exists('suite_login_alert_after_login')) {
             $site = (string)($_SERVER['HTTP_HOST'] ?? '') . (function_exists('suite_base') ? suite_base() : '');
 
             $roleLabel = $labels[$role] ?? $role;
-            $subject = 'Connexion de ' . $name . ' — Touraine-Ukraine';
+            $subject = 'Connexion de ' . $name . ' — ' . suite_org_short();
             $rows = [['Rôle', $roleLabel], ['Date', $when], ['Site', $site], ['Adresse IP', $ip !== '' ? $ip : 'inconnue']];
             if ($ua !== '') $rows[] = ['Navigateur', $ua];
             $note = 'Vous recevez ce message car vous êtes super administrateur. Les alertes se règlent dans Administration › Alertes de connexion.';
@@ -78,7 +78,7 @@ if (!function_exists('suite_login_alert_after_login')) {
 
             $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
             $auditUrl = ($https ? 'https' : 'http') . '://' . (string)($_SERVER['HTTP_HOST'] ?? '') . (function_exists('suite_base') ? suite_base() : '') . '/admin/audit_log.php';
-            $html = suite_mail_html($name . ' vient de se connecter', 'Une connexion à la suite Touraine-Ukraine vient d\'être enregistrée.',
+            $html = suite_mail_html($name . ' vient de se connecter', 'Une connexion à la suite ' . suite_org_short() . ' vient d\'être enregistrée.',
                 $rows, ['Ouvrir le journal d\'audit', $auditUrl], $note, 'Alerte de connexion');
 
             $send = static function () use ($to, $subject, $body, $html, $userId): void {

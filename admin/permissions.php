@@ -146,7 +146,7 @@ foreach ($adminUsers as $u) {
 }
 
 $roleLabels = ['super_admin' => 'Super admin', 'admin_plus' => 'Admin+', 'admin' => 'Admin'];
-$pageTitle = 'Droits d\'accès — Touraine-Ukraine';
+$pageTitle = 'Droits d\'accès — ' . suite_org_short();
 ?>
 <!doctype html>
 <html lang="fr">

@@ -43,7 +43,7 @@ $hasAny  = $convoi || $events !== null || $caisse || $todo;
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Suite Touraine-Ukraine</title>
+  <title>Suite <?= htmlspecialchars(suite_org_short()) ?></title>
   <link rel="stylesheet" href="<?= h($base) ?>/assets/css/suite_nav.css<?= function_exists('suite_css_v') ? suite_css_v() : '' ?>">
   <link rel="stylesheet" href="<?= h($base) ?>/assets/css/suite_dashboard.css?v=<?= (int)@filemtime($cssFile) ?>"><?= function_exists('suite_pwa_head') ? suite_pwa_head() : '' ?>
 </head>

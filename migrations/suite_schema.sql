@@ -1,4 +1,4 @@
--- Suite Touraine-Ukraine (PREPROD) - Schéma unifié v1
+-- Suite associative (PREPROD) - Schéma unifié v1
 -- DB cible: touraineukraine_preprod_suite
 -- Sources: touraineukraine_preprod_planning, touraineukraine_preprod_outilcaisse, touraineukraine_preprod_logistique
 

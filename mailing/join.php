@@ -59,7 +59,7 @@ $tok = join_token(time());
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <?= suite_pwa_head() ?>
-  <title>Restons en contact — Touraine-Ukraine</title>
+  <title>Restons en contact — <?= htmlspecialchars(suite_org_short()) ?></title>
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px 16px;
@@ -89,8 +89,8 @@ $tok = join_token(time());
 </head>
 <body>
 <div class="brand">
-  <?php if ($hasLogo): ?><img src="logo.php" alt="Touraine-Ukraine"><?php else: ?><div class="mark">TU</div><?php endif; ?>
-  <div><b>Touraine-Ukraine</b><span>Association</span></div>
+  <?php if ($hasLogo): ?><img src="logo.php" alt="<?= htmlspecialchars(suite_org_short()) ?>"><?php else: ?><div class="mark"><?= htmlspecialchars(suite_org_initials()) ?></div><?php endif; ?>
+  <div><b><?= htmlspecialchars(suite_org_short()) ?></b><span>Association</span></div>
 </div>
 <main class="card">
 <?php if (!$ready): ?>

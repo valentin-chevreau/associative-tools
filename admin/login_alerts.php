@@ -96,7 +96,7 @@ if ($tablesOk && $_SERVER['REQUEST_METHOD'] === 'POST') {
             $errors[] = "Votre fiche utilisateur n'a pas d'adresse e-mail : ajoutez-la dans Utilisateurs.";
         } else {
             $mailCfg0 = suite_mail_config();
-            $err = suite_mail_send((string)$meUser['email'], 'Test des alertes de connexion — Touraine-Ukraine',
+            $err = suite_mail_send((string)$meUser['email'], 'Test des alertes de connexion — ' . suite_org_short(),
                 "Ceci est un e-mail de test.\n\nSi vous le lisez, les alertes de connexion pourront vous parvenir à cette adresse.\n",
                 suite_mail_html('Les alertes fonctionnent', 'Ceci est un e-mail de test. Si vous le lisez, les alertes de connexion pourront vous parvenir à cette adresse.',
                     [['Destinataire', (string)$meUser['email']], ['Envoyé par', $mailCfg0['from']]], null,
@@ -114,7 +114,7 @@ $mailReady = suite_mail_ready();
 // Destinataires : super admins actifs avec adresse e-mail.
 $recipients = array_values(array_filter($users, static fn($u) => $u['role'] === 'super_admin' && (int)$u['is_active'] === 1));
 
-$pageTitle = 'Alertes de connexion — Touraine-Ukraine';
+$pageTitle = 'Alertes de connexion — ' . suite_org_short();
 ?>
 <!doctype html>
 <html lang="fr">

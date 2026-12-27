@@ -76,7 +76,7 @@ $icons = [
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <?= suite_pwa_head() ?>
-  <title>Désinscription du créneau — Touraine-Ukraine</title>
+  <title>Désinscription du créneau — <?= htmlspecialchars(suite_org_short()) ?></title>
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px 16px;
@@ -104,8 +104,8 @@ $icons = [
 </head>
 <body>
 <div class="brand">
-  <?php if ($hasLogo): ?><img src="logo.php" alt="Touraine-Ukraine"><?php else: ?><div class="mark">TU</div><?php endif; ?>
-  <div><b>Touraine-Ukraine</b><span>Association</span></div>
+  <?php if ($hasLogo): ?><img src="logo.php" alt="<?= htmlspecialchars(suite_org_short()) ?>"><?php else: ?><div class="mark"><?= htmlspecialchars(suite_org_initials()) ?></div><?php endif; ?>
+  <div><b><?= htmlspecialchars(suite_org_short()) ?></b><span>Association</span></div>
 </div>
 <main class="card">
   <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><?= $icPath ?></svg></div>

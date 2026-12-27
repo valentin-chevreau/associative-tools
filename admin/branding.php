@@ -126,7 +126,7 @@ $logo = (is_file($logoPath) && filesize($logoPath) > 0)
 <html lang="fr">
 <head>
     <meta charset="utf-8">
-    <title>Logo — Touraine-Ukraine</title>
+    <title>Logo — <?= htmlspecialchars(suite_org_short()) ?></title>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <link rel="stylesheet" href="<?= h(suite_base()) ?>/assets/css/suite_nav.css<?= function_exists('suite_css_v') ? suite_css_v() : '' ?>"><?= function_exists('suite_pwa_head') ? suite_pwa_head() : '' ?>
     <style>

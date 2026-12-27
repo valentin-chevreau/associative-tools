@@ -62,7 +62,7 @@
   /* ───────────── thèmes de couleurs ───────────── */
   var BLUE = '#1d4f9f', YELLOW = '#f6d046';
   var THEMES = [
-    { id: 'ukraine', name: 'Bleu et jaune', bg: BLUE, hl: YELLOW },
+    { id: 'bleu', name: 'Bleu et jaune', bg: BLUE, hl: YELLOW },
     { id: 'soleil', name: 'Jaune et bleu', bg: YELLOW, hl: BLUE },
     { id: 'orange', name: 'Orange', bg: '#d4732a', hl: '#fff1d6' },
     { id: 'turquoise', name: 'Turquoise et jaune', bg: '#23766b', hl: YELLOW },
@@ -85,17 +85,17 @@
   /* ───────────── état ───────────── */
   var TPL = {
     collecte: {
-      label: 'Collecte', theme: 'ukraine',
-      msg: "Venez déposer vos dons pour l'Ukraine : denrées, produits d'hygiène, vêtements chauds.",
+      label: 'Collecte', theme: 'bleu',
+      msg: "Venez déposer vos dons : denrées, produits d'hygiène, vêtements chauds.",
       title: 'Collecte de dons'
     },
     vente: {
-      label: 'Vente solidaire', theme: 'ukraine',
-      msg: "Chaque achat finance l'envoi de matériel et de produits de première nécessité en Ukraine.",
+      label: 'Vente solidaire', theme: 'bleu',
+      msg: "Chaque achat finance l'envoi de matériel et de produits de première nécessité.",
       title: 'Vente solidaire'
     },
     reunion: {
-      label: 'Réunion', theme: 'ukraine',
+      label: 'Réunion', theme: 'bleu',
       msg: "Bilan des derniers convois, organisation des prochaines actions. Nouveaux bénévoles bienvenus.",
       title: 'Réunion des bénévoles'
     },
@@ -114,6 +114,8 @@
   };
   var themeTouched = false, msgIsDefault = true, titleIsDefault = true;
 
+  var ORG = '';
+  try { ORG = JSON.parse(document.getElementById('pbOrg').textContent) || ''; } catch (e) { ORG = ''; }
   var LOGO = '';
   try { LOGO = JSON.parse(document.getElementById('pbLogo').textContent) || ''; } catch (e) { LOGO = ''; }
   var logoRatio = 1.4;
@@ -246,7 +248,7 @@
       : dv('margin-top:22px;flex:1;min-height:200px;display:flex;align-items:center;justify-content:center', LOGO ? logoBadge(250, '', c.light) : sunflowerFor(c, 230));
     return dv(wrap + 'background:' + c.botBg + ';display:flex;flex-direction:column',
       dv('flex:1;min-height:0;background:' + c.topBg + ';padding:42px 56px 0;display:flex;flex-direction:column;align-items:center;text-align:center',
-        dv('font-family:' + FD + ';font-weight:700;font-size:19px;letter-spacing:.26em;text-transform:uppercase;color:' + c.topText + ';opacity:.9', 'Association Touraine-Ukraine') +
+        dv('font-family:' + FD + ';font-weight:700;font-size:19px;letter-spacing:.26em;text-transform:uppercase;color:' + c.topText + ';opacity:.9', 'Association ' + ORG.replace(/^association\s+/i, '')) +
         dv(UP + 'margin-top:16px;font-size:' + ts + 'px;line-height:1.04;color:' + c.topText, multi(S.title)) + visual) +
       wave(c.topBg, c.botBg, 110, c.light ? c.accent : '') +
       dv('margin-top:-1px;padding:0 56px 34px;background:' + c.botBg + ';color:' + c.botText + ';display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px',
@@ -290,7 +292,7 @@
     var bBg = c.light ? c.botBg : c.main, bTx = c.light ? c.botText : '#ffffff', bHi = c.light ? c.main : c.accent;
     return dv(wrap + 'background:#ffffff;color:' + ink + ';display:flex;flex-direction:column',
       dv('padding:42px 56px 0;display:flex;justify-content:space-between;align-items:center',
-        (LOGO ? logoBadge(100, '', true) : dv('font-family:' + FD + ';font-weight:800;font-size:19px;letter-spacing:.2em;text-transform:uppercase', 'Touraine-Ukraine')) +
+        (LOGO ? logoBadge(100, '', true) : dv('font-family:' + FD + ';font-weight:800;font-size:19px;letter-spacing:.2em;text-transform:uppercase', ORG)) +
         dv('font-family:' + FD + ';font-weight:800;font-size:24px;letter-spacing:.26em;text-transform:uppercase;color:' + c.main + ';border:3px solid ' + c.main + ';border-radius:40px;padding:8px 22px', 'Réunion')) +
       (d ? dv('padding:' + (hasPh ? 10 : 22) + 'px 56px 0;display:flex;align-items:flex-end;gap:26px',
         dv('font-family:' + FD + ';font-weight:800;font-size:' + (hasPh ? 230 : 330) + 'px;line-height:.8;letter-spacing:-.05em;color:' + c.main, d.day) +
@@ -313,7 +315,7 @@
     return dv(wrap + 'background:' + c.botBg + ';display:flex;flex-direction:column',
       dv('flex:1;min-height:0;background:' + c.topBg + ';position:relative;overflow:hidden;padding:40px 56px 0',
         art +
-        dv('position:relative', LOGO ? logoBadge(108, '', c.light) : dv('font-family:' + FD + ';font-weight:800;font-size:19px;letter-spacing:.2em;text-transform:uppercase;color:' + c.topText, 'Touraine-Ukraine')) +
+        dv('position:relative', LOGO ? logoBadge(108, '', c.light) : dv('font-family:' + FD + ';font-weight:800;font-size:19px;letter-spacing:.2em;text-transform:uppercase;color:' + c.topText, ORG)) +
         dv('position:relative;margin-top:44px;font-family:' + FD + ';font-weight:700;font-size:29px;line-height:1.25;letter-spacing:.16em;text-transform:uppercase;color:' + c.topText, 'Nous recherchons<br>des') +
         dv('position:relative;' + UP + 'font-size:112px;line-height:.95;letter-spacing:-.03em;color:' + c.topText + ';margin-top:6px', 'Bénévoles') +
         dv('position:relative;margin-top:26px;width:110px;height:9px;border-radius:5px;background:' + (c.light ? c.accent : c.topText)) +
@@ -536,7 +538,7 @@
       var mm = format === 'a3' ? [297, 420] : [210, 297];
       var pdf = new lib({ unit: 'mm', format: format, orientation: 'portrait', compress: true });
       pdf.addImage(cv.toDataURL('image/jpeg', .93), 'JPEG', 0, 0, mm[0], mm[1], undefined, 'FAST');
-      pdf.setProperties({ title: S.title || 'Affiche', author: 'Touraine-Ukraine' });
+      pdf.setProperties({ title: S.title || 'Affiche', author: ORG });
       pdf.save(slug(S.title) + '-' + format + '.pdf');
       say('PDF ' + format.toUpperCase() + ' téléchargé.');
     }).catch(function () { say("Le PDF n'a pas pu être créé."); });

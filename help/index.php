@@ -19,7 +19,7 @@ $v = static fn(string $rel): string => (string)(int)@filemtime(dirname(__DIR__) 
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Aide — Touraine-Ukraine</title>
+  <title>Aide — <?= htmlspecialchars(suite_org_short()) ?></title>
   <link rel="stylesheet" href="<?= help_e($base) ?>/assets/css/suite_nav.css<?= function_exists('suite_css_v') ? suite_css_v() : '' ?>"><?= function_exists('suite_pwa_head') ? suite_pwa_head() : '' ?>
   <link rel="stylesheet" href="<?= help_e($base) ?>/assets/css/suite_help.css?v=<?= $v('assets/css/suite_help.css') ?>">
 </head>

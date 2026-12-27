@@ -310,7 +310,7 @@ if ($hasLogTable) {
     $history = array_slice($history, 0, 15);
 }
 
-$pageTitle = 'Migrations SQL — Touraine-Ukraine';
+$pageTitle = 'Migrations SQL — ' . suite_org_short();
 ?>
 <!doctype html>
 <html lang="fr">

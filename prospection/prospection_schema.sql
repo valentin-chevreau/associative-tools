@@ -1,4 +1,4 @@
--- Module Prospection (démarchage matériel/dons) — Touraine-Ukraine
+-- Module Prospection (démarchage matériel/dons)
 -- Harmonise les 9 onglets Excel du VP (JOUETS_*, EPI, MEDIC_*, REEDUC_*, FILETS ANTI-DRONES)
 -- en un modèle unique : catégories (= les anciens onglets, groupées par famille),
 -- fiches structure (contacts), et un journal de suivi historisé (multi-années).

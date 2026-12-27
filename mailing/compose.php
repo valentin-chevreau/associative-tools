@@ -323,6 +323,7 @@ mailing_page_start('Nouvelle newsletter', 'mailing-compose', 'Nouvelle newslette
 })();
 </script>
 <script src="<?= $h($base) ?>/assets/js/mailing_recipients.js?v=<?= $assetV('/assets/js/mailing_recipients.js') ?>"></script>
+<script>window.TU_ORG = <?= json_encode(['name' => suite_org_short(), 'initials' => suite_org_initials()], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;</script>
 <script src="<?= $h($base) ?>/assets/js/mailing_editor.js?v=<?= $assetV('/assets/js/mailing_editor.js') ?>"></script>
 <?php endif; ?>
 <?php mailing_page_end();

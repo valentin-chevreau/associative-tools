@@ -20,6 +20,7 @@ if (!function_exists('suite_org_fields')) {
             'org_rna'          => ['env' => 'ORG_RNA',           'default' => ''],
             'org_siret'        => ['env' => 'ORG_SIRET',         'default' => ''],
             'org_address'      => ['env' => 'ORG_ADDRESS',       'default' => ''],
+            'org_email'        => ['env' => 'ORG_EMAIL',         'default' => ''],
             'org_city'         => ['env' => 'ORG_CITY',          'default' => ''],
             'org_receipt_city' => ['env' => 'ORG_RECEIPT_CITY',  'default' => ''],
             'org_object'       => ['env' => 'ORG_OBJECT',        'default' => ''],
@@ -80,12 +81,12 @@ if (!function_exists('suite_org_save')) {
 }
 
 if (!function_exists('suite_org_label')) {
-    /** Nom de l'association pour les en-têtes et pieds de page (repli : « Touraine-Ukraine » tant que le nom n'est pas réglé). */
+    /** Nom de l'association pour les en-têtes et pieds de page (repli neutre tant que le nom n'est pas réglé). */
     function suite_org_label(): string {
         static $label = null;
         if ($label === null) {
             try { $n = trim((string)(suite_org()['org_name'] ?? '')); } catch (Throwable) { $n = ''; }
-            $label = ($n === '' || $n === 'ASSOCIATION') ? 'Touraine-Ukraine' : $n;
+            $label = ($n === '' || $n === 'ASSOCIATION') ? 'Mon association' : $n;
         }
         return $label;
     }
@@ -96,5 +97,43 @@ if (!function_exists('suite_org_short')) {
     function suite_org_short(): string {
         $s = trim((string)preg_replace('/^association\s+/iu', '', suite_org_label()));
         return $s !== '' ? $s : suite_org_label();
+    }
+}
+
+if (!function_exists('suite_org_email')) {
+    /** E-mail de contact de l'association (réglage, sinon .env ORG_EMAIL) ; vide si non renseigné. */
+    function suite_org_email(): string {
+        static $mail = null;
+        if ($mail === null) {
+            try { $mail = trim((string)(suite_org()['org_email'] ?? '')); } catch (Throwable) { $mail = ''; }
+        }
+        return $mail;
+    }
+}
+
+if (!function_exists('suite_org_domain')) {
+    /** Domaine de l'association : celui de l'e-mail de contact, sinon celui de la requête. */
+    function suite_org_domain(): string {
+        $m = suite_org_email();
+        if (str_contains($m, '@')) return strtolower(substr((string)strrchr($m, '@'), 1));
+        $host = strtolower((string)preg_replace('/:\d+$/', '', (string)($_SERVER['HTTP_HOST'] ?? '')));
+        return preg_match('/^[a-z0-9.-]+$/', $host) ? $host : 'localhost';
+    }
+}
+
+if (!function_exists('suite_org_slug')) {
+    /** Nom court en minuscules sans accents, pour les noms de fichiers. */
+    function suite_org_slug(): string {
+        $s = (string)(@iconv('UTF-8', 'ASCII//TRANSLIT', suite_org_short()) ?: suite_org_short());
+        return trim((string)preg_replace('/[^a-z0-9]+/', '-', strtolower($s)), '-') ?: 'association';
+    }
+}
+
+if (!function_exists('suite_org_initials')) {
+    /** Deux initiales, affichées quand aucun logo n'est défini. */
+    function suite_org_initials(): string {
+        $w = preg_split('/[^\p{L}\p{N}]+/u', suite_org_short(), -1, PREG_SPLIT_NO_EMPTY) ?: ['A'];
+        $i = count($w) > 1 ? mb_substr($w[0], 0, 1) . mb_substr($w[1], 0, 1) : mb_substr($w[0], 0, 2);
+        return mb_strtoupper($i);
     }
 }

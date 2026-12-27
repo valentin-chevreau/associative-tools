@@ -66,10 +66,10 @@ function mailing_trigger_defs(): array {
             'desc' => "Un message de bienvenue envoyé dès qu'une personne est ajoutée comme bénévole.",
             'name' => 'Bienvenue aux nouveaux bénévoles', 'delay_default' => 0, 'hour_default' => 0,
             'vars' => '{prenom}, {planning_url}',
-            'subject' => 'Bienvenue chez Touraine-Ukraine',
+            'subject' => 'Bienvenue chez ' . suite_org_short(),
             'blocks' => [
                 ['type' => 'title', 'text' => 'Bienvenue {prenom} !'],
-                ['type' => 'text', 'text' => "Merci de rejoindre l'équipe des bénévoles de Touraine-Ukraine.\n\nPour participer, ouvrez le planning, choisissez un évènement et inscrivez-vous sur le créneau qui vous convient.\n\nÀ très bientôt !"],
+                ['type' => 'text', 'text' => "Merci de rejoindre l'équipe des bénévoles de " . suite_org_short() . ".\n\nPour participer, ouvrez le planning, choisissez un évènement et inscrivez-vous sur le créneau qui vous convient.\n\nÀ très bientôt !"],
                 $planningBtn,
             ],
         ],

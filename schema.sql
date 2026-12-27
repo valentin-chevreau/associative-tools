@@ -1,7 +1,7 @@
 -- ============================================
 -- SCHEMA BASE DE DONNÉES
 -- Module Adhésions & Subventions
--- Touraine-Ukraine
+-- Suite associative
 -- ============================================
 
 -- Table des adhérents

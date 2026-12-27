@@ -42,7 +42,7 @@ function groups_table_exists(PDO $pdo, string $table): bool {
 $hasSchema = groups_table_exists($pdo, 'volunteer_groups') && groups_table_exists($pdo, 'volunteer_group_members');
 
 if (!$hasSchema) {
-    $pageTitle = 'Groupes — Touraine-Ukraine';
+    $pageTitle = 'Groupes — ' . suite_org_short();
     ?>
     <!doctype html>
     <html lang="fr">
@@ -241,7 +241,7 @@ foreach ($memberRows as $r) {
     $memberMap[(int)$r['group_id']][] = (int)$r['volunteer_id'];
 }
 
-$pageTitle = 'Groupes — Touraine-Ukraine';
+$pageTitle = 'Groupes — ' . suite_org_short();
 ?>
 <!doctype html>
 <html lang="fr">

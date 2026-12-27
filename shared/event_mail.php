@@ -81,7 +81,7 @@ if (!function_exists('suite_notify_event_cancelled')) {
             $hello = $first !== '' ? "Bonjour $first," : 'Bonjour,';
             $text  = "$hello\n\nL'évènement « $title » prévu le $date ($heure) est annulé.\n"
                    . ($reason !== '' ? "Motif : $reason\n" : '')
-                   . "\nVous n'avez rien à faire : votre inscription n'est plus nécessaire.\n\nMerci de votre engagement,\nTouraine-Ukraine\n";
+                   . "\nVous n'avez rien à faire : votre inscription n'est plus nécessaire.\n\nMerci de votre engagement,\n" . suite_org_short() . "\n";
             $html  = suite_mail_html(
                 'Évènement annulé',
                 "$hello l'évènement « $title » auquel vous étiez inscrit(e) est annulé. Vous n'avez rien à faire.",
@@ -120,7 +120,7 @@ if (!function_exists('suite_notify_event_changed')) {
             $hello = $first !== '' ? "Bonjour $first," : 'Bonjour,';
             $text  = "$hello\n\nL'évènement « $title » auquel vous êtes inscrit(e) a changé.\n\n";
             foreach ($rows as [$k, $v]) $text .= "$k : $v\n";
-            $text .= "\nSi ce nouvel horaire ne vous convient plus, vous pouvez vous désinscrire depuis le planning.\n\nMerci de votre engagement,\nTouraine-Ukraine\n";
+            $text .= "\nSi ce nouvel horaire ne vous convient plus, vous pouvez vous désinscrire depuis le planning.\n\nMerci de votre engagement,\n" . suite_org_short() . "\n";
             $html  = suite_mail_html(
                 'Évènement modifié',
                 "$hello l'évènement « $title » auquel vous êtes inscrit(e) a changé. Vérifiez les nouvelles informations ci-dessous.",

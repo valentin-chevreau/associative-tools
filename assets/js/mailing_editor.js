@@ -105,6 +105,13 @@
     return wrap;
   }
 
+  // Nom de l'association dans le pied de l'aperçu (texte, jamais interprété comme HTML).
+  function orgFoot(node) {
+    var b = node.querySelector('b');
+    if (b) b.textContent = 'Association ' + ((window.TU_ORG || {}).name || '').replace(/^association\s+/i, '');
+    return node;
+  }
+
   function renderCanvas() {
     canvas.innerHTML = '';
     var card = el('div', { class: 'mle-card' });
@@ -130,10 +137,10 @@
     });
     var mail = el('div', { class: 'mle-mail' }, [
       el('div', { class: 'mle-brand' }, [
-        D.logoUrl ? el('img', { src: D.logoUrl, alt: '', height: 52 }) : el('div', { class: 'mle-mark', text: 'TU' }),
-        el('div', {}, [el('b', { text: 'Touraine-Ukraine' }), el('span', { text: 'Association' })])
+        D.logoUrl ? el('img', { src: D.logoUrl, alt: '', height: 52 }) : el('div', { class: 'mle-mark', text: (window.TU_ORG || {}).initials || '' }),
+        el('div', {}, [el('b', { text: (window.TU_ORG || {}).name || '' }), el('span', { text: 'Association' })])
       ]), card,
-      el('div', { class: 'mle-foot', html: '<b>Association Touraine-Ukraine</b><br>Vous recevez ce message car vous êtes en lien avec l\'association.<br><u>Se désinscrire des e-mails de l\'association</u>' })
+      orgFoot(el('div', { class: 'mle-foot', html: '<b></b><br>Vous recevez ce message car vous êtes en lien avec l\'association.<br><u>Se désinscrire des e-mails de l\'association</u>' }))
     ]);
     canvas.appendChild(mail);
     if (!blocks.length) card.insertBefore(el('div', { class: 'mle-empty', text: 'Votre message est vide : touchez le « + » pour ajouter un premier bloc.' }), card.firstChild.nextSibling);

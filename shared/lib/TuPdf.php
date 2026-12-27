@@ -26,7 +26,7 @@ abstract class TuPdf extends tFPDF
     {
         parent::__construct($orientation, $unit, $size);
         $this->PDFVersion = '1.4';
-        $this->SetCreator('Suite Touraine-Ukraine');
+        $this->SetCreator(function_exists('suite_org_short') ? 'Suite ' . suite_org_short() : 'Suite associative');
         foreach (['LS' => 'LiberationSans', 'LF' => 'LiberationSerif'] as $family => $file) {
             foreach (['' => 'Regular', 'B' => 'Bold', 'I' => 'Italic', 'BI' => 'BoldItalic'] as $style => $suffix) {
                 $this->AddFont($family, $style, $file . '-' . $suffix . '.ttf', true);

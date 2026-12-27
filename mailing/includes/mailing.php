@@ -352,7 +352,7 @@ function mailing_page_start(string $title, string $activeItem, string $crumb, st
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <title><?= $h($title) ?> — Touraine-Ukraine</title>
+  <title><?= $h($title) ?> — <?= htmlspecialchars(suite_org_short()) ?></title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <link rel="stylesheet" href="<?= $h(suite_base()) ?>/assets/css/suite_nav.css<?= suite_css_v() ?>"><?= function_exists('suite_pwa_head') ? suite_pwa_head() : '' ?>
   <style>

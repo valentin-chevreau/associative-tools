@@ -121,7 +121,7 @@ $qsBaseTri = ['categorie' => $categorieCode, 'famille' => $familleFiltre, 'statu
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Prospection — Touraine-Ukraine</title>
+  <title>Prospection — <?= htmlspecialchars(suite_org_short()) ?></title>
   <link rel="stylesheet" href="<?= h($base) ?>/assets/css/suite_nav.css<?= function_exists('suite_css_v') ? suite_css_v() : '' ?>"><?= function_exists('suite_pwa_head') ? suite_pwa_head() : '' ?>
 </head>
 <body class="tu-v2">

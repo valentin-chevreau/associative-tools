@@ -257,11 +257,11 @@ function mailing_render_html(array $c, string $unsubUrl, string $base): string {
     $logo = mailing_logo_url($base);
     [$lw, $lh] = mailing_logo_size();
     $mark = $logo !== ''
-        ? '<img src="' . $e($logo) . '" width="' . $lw . '" height="' . $lh . '" alt="Touraine-Ukraine" style="display:block;width:' . $lw . 'px;height:' . $lh . 'px;border:0;">'
-        : '<div style="width:52px;height:52px;border-radius:13px;background:#d4732a;color:#ffffff;font-size:18px;font-weight:800;line-height:52px;text-align:center;">TU</div>';
+        ? '<img src="' . $e($logo) . '" width="' . $lw . '" height="' . $lh . '" alt="' . $e(suite_org_short()) . '" style="display:block;width:' . $lw . 'px;height:' . $lh . 'px;border:0;">'
+        : '<div style="width:52px;height:52px;border-radius:13px;background:#d4732a;color:#ffffff;font-size:18px;font-weight:800;line-height:52px;text-align:center;">' . $e(suite_org_initials()) . '</div>';
     $header = '<tr><td style="padding:0 4px 18px;"><table role="presentation" cellpadding="0" cellspacing="0"><tr>'
         . '<td style="padding-right:14px;vertical-align:middle;">' . $mark . '</td>'
-        . '<td style="vertical-align:middle;"><div style="font-size:19px;font-weight:800;color:#1a1510;letter-spacing:.2px;">Touraine-Ukraine</div>'
+        . '<td style="vertical-align:middle;"><div style="font-size:19px;font-weight:800;color:#1a1510;letter-spacing:.2px;">' . $e(suite_org_short()) . '</div>'
         . '<div style="font-size:12.5px;color:#a89880;margin-top:2px;">Association</div></td>'
         . '</tr></table></td></tr>';
 

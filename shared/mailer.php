@@ -17,6 +17,7 @@
  */
 
 require_once __DIR__ . '/db_credentials.php';
+require_once __DIR__ . '/org.php';
 
 if (!function_exists('suite_mail_channels')) {
     /** @return array<string,string> canal => libellé */
@@ -56,7 +57,7 @@ if (!function_exists('suite_mail_config')) {
         $name = $pick('MAIL_FROM_NAME');
         return $cache[$channel] = [
             'from'      => $from,
-            'from_name' => $name !== '' ? $name : 'Touraine-Ukraine',
+            'from_name' => $name !== '' ? $name : suite_org_short(),
             'reply_to'  => $pick('MAIL_REPLY_TO'),
         ];
     }
@@ -201,7 +202,7 @@ if (!function_exists('suite_mail_html')) {
             . ($preheader !== '' ? '<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">' . $e($preheader) . '</div>' : '')
             . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f0e8;"><tr><td align="center" style="padding:28px 12px;">'
             . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Helvetica,Arial,sans-serif;">'
-            . '<tr><td style="padding:0 4px 14px;font-size:15px;font-weight:800;color:#3d3428;letter-spacing:.2px;"><span style="color:#d4732a;">&#9679;</span>&nbsp; Touraine-Ukraine</td></tr>'
+            . '<tr><td style="padding:0 4px 14px;font-size:15px;font-weight:800;color:#3d3428;letter-spacing:.2px;"><span style="color:#d4732a;">&#9679;</span>&nbsp; ' . htmlspecialchars(suite_org_short(), ENT_QUOTES, 'UTF-8') . '</td></tr>'
             . '<tr><td style="background:#ffffff;border-radius:16px;border:1px solid #e8ddd0;border-top:4px solid #d4732a;padding:28px 28px 24px;">'
             . $bdg
             . '<h1 style="margin:0 0 8px;font-size:20px;line-height:1.3;color:#1a1510;">' . $e($title) . '</h1>'

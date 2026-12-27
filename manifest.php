@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/shared/org.php';
 
 // manifest.php — manifeste d'application web (installation sur l'écran d'accueil : iPhone, Android, ordinateur).
 // Volontairement sans connexion ni session : le navigateur le lit sans cookie. Même logique de préfixe que suite_base().
@@ -11,9 +12,9 @@ $v = (int)@filemtime(__DIR__ . '/assets/icons/icon-512.png');
 header('Content-Type: application/manifest+json; charset=utf-8');
 header('Cache-Control: public, max-age=3600');
 echo json_encode([
-    'name'             => 'Suite Touraine-Ukraine',
-    'short_name'       => 'Touraine-Ukraine',
-    'description'      => "Outils de l'association Touraine-Ukraine : planning, convois, dons, mailing.",
+    'name'             => 'Suite ' . suite_org_short(),
+    'short_name'       => suite_org_short(),
+    'description'      => "Outils de l'association " . suite_org_short() . " : planning, adhésions, dons, mailing.",
     'lang'             => 'fr',
     'id'               => $base . '/',
     'start_url'        => $base . '/index.php',

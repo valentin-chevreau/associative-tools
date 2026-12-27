@@ -12,7 +12,7 @@ declare(strict_types=1);
  *   autonomes caisse/, logistique/, planning/, etc. ont été retirés du
  *   serveur, seuls /tools/ et /preprod-tools/ subsistent)
  * - Protège l'accès à /tools/ avec exceptions intelligentes
- * - Cookie de session partagé avec les sous-domaines (*.touraine-ukraine.fr) pour
+ * - Cookie de session partagé avec les sous-domaines (SUITE_COOKIE_DOMAIN) pour
  *   que l'espace bureau du site public reconnaisse la connexion à la suite
  * - Session distincte pour la préprod (/preprod-tools/) : se connecter en préprod
  *   ne connecte plus à la prod, et inversement
@@ -55,7 +55,7 @@ if (!function_exists('suite_render_error_page')) {
         $debugOn = is_file(__DIR__ . '/DEBUG_ON')
             || (function_exists('is_super_admin') && is_super_admin());
         echo '<!doctype html><html lang="fr"><head><meta charset="utf-8">'
-           . '<title>Erreur — Suite Touraine-Ukraine</title>'
+           . '<title>Erreur</title>'
            . '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
            . '<style>'
            . 'body{font-family:system-ui,-apple-system,sans-serif;background:#fdf8f0;color:#3a2e22;'
@@ -108,20 +108,19 @@ if (!defined('SUITE_ERROR_HANDLERS_INSTALLED')) {
 $suiteIsCli = (PHP_SAPI === 'cli');
 
 /* --------------------------------------------------------------------------
- * Cookie de session partagé avec les sous-domaines.
- * Sur touraine-ukraine.fr (et ses sous-domaines), le cookie est posé pour
- * « .touraine-ukraine.fr » : une connexion faite dans /tools/ est reconnue par
- * l'espace bureau du site (new.touraine-ukraine.fr, puis touraine-ukraine.fr).
- * Ailleurs (local, autre domaine), comportement PHP par défaut.
- * Doit rester identique à auth.suite.cookie_domain dans site/config.php.
+ * Cookie de session partagé avec les sous-domaines (facultatif).
+ * SUITE_COOKIE_DOMAIN=.mondomaine.fr dans le .env : une connexion faite dans la suite
+ * est reconnue par les autres sites du domaine (ex. espace bureau du site public ;
+ * même valeur que auth.suite.cookie_domain dans site/config.php).
+ * Vide : comportement PHP par défaut (cookie limité à l'hôte).
  *
- * La préprod (/preprod-tools/) utilise son propre nom de session : prod et
- * préprod sont sur le même domaine et partageaient jusqu'ici la même session
- * (un login en préprod ouvrait la prod avec un id de la base de préprod).
- * Doit rester identique à auth.suite.session_name dans site/config.php.
+ * La préprod (/preprod-tools/) utilise son propre nom de session, pour qu'un login en
+ * préprod n'ouvre pas la prod (même valeur que auth.suite.session_name côté site).
  * -------------------------------------------------------------------------- */
+require_once __DIR__ . '/db_credentials.php';
+require_once __DIR__ . '/org.php';
 if (!defined('SUITE_COOKIE_DOMAIN')) {
-    define('SUITE_COOKIE_DOMAIN', '.touraine-ukraine.fr');
+    define('SUITE_COOKIE_DOMAIN', (string)(getenv('SUITE_COOKIE_DOMAIN') ?: (suite_load_env_file(suite_env_path())['SUITE_COOKIE_DOMAIN'] ?? '')));
 }
 if (!defined('SUITE_PREPROD_SESSION_NAME')) {
     define('SUITE_PREPROD_SESSION_NAME', 'TU_PREPROD');
@@ -167,7 +166,7 @@ if (!$suiteIsCli && session_status() === PHP_SESSION_NONE) {
      * Sur Debian/Ubuntu, la tâche « sessionclean » purge les fichiers de session selon la valeur de
      * session.gc_maxlifetime du php.ini de PHP-FPM, pas selon ce réglage : il faut y mettre la même
      * durée (voir .env.example). Le dossier des sessions n'est PAS changé par défaut, car le site
-     * (touraine-ukraine.fr) relit ce même cookie de session. SUITE_SESSION_PATH permet de le
+     * public peut relire ce même cookie de session. SUITE_SESSION_PATH permet de le
      * déplacer, à condition de faire de même côté site. */
     require_once __DIR__ . '/db_credentials.php';
     $suiteEnvVals = suite_load_env_file(suite_env_path());
@@ -184,7 +183,7 @@ if (!$suiteIsCli && session_status() === PHP_SESSION_NONE) {
     session_set_cookie_params([
         'lifetime' => $suiteSessTtl,
         'path'     => '/',
-        'domain'   => str_ends_with('.' . $suiteHost, SUITE_COOKIE_DOMAIN) ? SUITE_COOKIE_DOMAIN : '',
+        'domain'   => SUITE_COOKIE_DOMAIN !== '' && str_ends_with('.' . $suiteHost, SUITE_COOKIE_DOMAIN) ? SUITE_COOKIE_DOMAIN : '',
         'secure'   => $suiteHttps,
         'httponly' => true,
         'samesite' => 'Lax',
@@ -261,9 +260,9 @@ if (!function_exists('suite_pwa_head')) {
         $v = is_file($f) ? '?v=' . (int)filemtime($f) : '';
         return '<meta name="apple-mobile-web-app-capable" content="yes">'
              . '<meta name="mobile-web-app-capable" content="yes">'
-             . '<meta name="apple-mobile-web-app-title" content="Touraine-Ukraine">'
+             . '<meta name="apple-mobile-web-app-title" content="' . $e(suite_org_short()) . '">'
              . '<meta name="apple-mobile-web-app-status-bar-style" content="default">'
-             . '<meta name="application-name" content="Touraine-Ukraine">'
+             . '<meta name="application-name" content="' . $e(suite_org_short()) . '">'
              . '<meta name="theme-color" content="#1a1510">'
              . '<link rel="manifest" href="' . $e($base) . '/manifest.php">'
              . '<link rel="apple-touch-icon" sizes="180x180" href="' . $e($base) . '/assets/icons/apple-touch-icon.png' . $v . '">'
@@ -445,7 +444,7 @@ if (!function_exists('suite_module_from_path')) {
 
 if (!defined('SITE_BACKOFFICE_URL')) {
     // Adresse du backoffice du site internet grand public (lien de la sidebar).
-    define('SITE_BACKOFFICE_URL', 'https://touraine-ukraine.fr/admin/site');
+    define('SITE_BACKOFFICE_URL', (string)(getenv('SITE_BACKOFFICE_URL') ?: (suite_load_env_file(suite_env_path())['SITE_BACKOFFICE_URL'] ?? '')));
 }
 
 /**
@@ -688,7 +687,7 @@ if (!function_exists('suite_forbidden')) {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title><?= $e($title) ?> — Touraine-Ukraine</title>
+  <title><?= $e($title) ?> — <?= $e(suite_org_short()) ?></title>
   <link rel="stylesheet" href="<?= $e($base) ?>/assets/css/suite_nav.css<?= function_exists('suite_css_v') ? suite_css_v() : '' ?>"><?= function_exists('suite_pwa_head') ? suite_pwa_head() : '' ?>
 </head>
 <body class="tu-v2">

@@ -265,7 +265,7 @@ if ($editTargetId > 0) {
     }
 }
 
-$pageTitle = 'Utilisateurs — Touraine-Ukraine';
+$pageTitle = 'Utilisateurs — ' . suite_org_short();
 ?>
 <!doctype html>
 <html lang="fr">

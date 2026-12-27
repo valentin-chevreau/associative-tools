@@ -1,7 +1,7 @@
 <?php
 /**
  * Fonctions métier pour le module Prospection (démarchage matériel/dons)
- * Touraine-Ukraine
+ * Suite associative
  */
 
 const PROSPECTION_STATUTS = [

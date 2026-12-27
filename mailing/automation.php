@@ -229,5 +229,6 @@ mailing_page_start($isNew ? 'Nouvelle règle' : $form['name'], 'mailing-auto', $
   </div>
 </form>
 
+<script>window.TU_ORG = <?= json_encode(['name' => suite_org_short(), 'initials' => suite_org_initials()], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;</script>
 <script src="<?= $h($base) ?>/assets/js/mailing_editor.js?v=<?= $assetV('/assets/js/mailing_editor.js') ?>"></script>
 <?php mailing_page_end();

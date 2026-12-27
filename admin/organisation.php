@@ -27,8 +27,10 @@ if ($ready && $_SERVER['REQUEST_METHOD'] === 'POST') {
         'org_name' => $in('org_name', 190), 'org_rna' => $in('org_rna', 40), 'org_siret' => $in('org_siret', 40),
         'org_address' => $in('org_address', 500), 'org_city' => $in('org_city', 120), 'org_receipt_city' => $in('org_receipt_city', 120),
         'org_object' => $in('org_object', 1000), 'org_status' => $in('org_status', 190),
+        'org_email' => $in('org_email', 190),
     ];
     if ($new['org_name'] === '') $errors[] = "Le nom de l'association est obligatoire.";
+    if ($new['org_email'] !== '' && !filter_var($new['org_email'], FILTER_VALIDATE_EMAIL)) $errors[] = "L'e-mail de contact n'est pas valide.";
     if ($new['org_siret'] !== '' && !preg_match('/^\d{14}$/', preg_replace('/\s+/', '', $new['org_siret']))) $errors[] = "Le SIRET doit comporter 14 chiffres.";
     if (!$errors) {
         $old = suite_org($pdo);
@@ -49,7 +51,7 @@ $field = static function (string $key, string $label, string $hint = '', bool $a
     if ($hint !== '') echo '<div style="font-size:11.5px;color:var(--tu-ink-300);margin-top:3px;">' . h($hint) . '</div>';
     echo '</div>';
 };
-$pageTitle = 'Association — Touraine-Ukraine';
+$pageTitle = 'Association — ' . suite_org_short();
 ?>
 <!doctype html>
 <html lang="fr">
@@ -93,6 +95,7 @@ $pageTitle = 'Association — Touraine-Ukraine';
       <?php $field('org_name', "Nom de l'association *", "Tel qu'il doit apparaître sur les reçus et le CMR"); ?>
       <?php $field('org_address', 'Adresse', "Une ligne par information (n° et rue, code postal et ville)", true, 3); ?>
       <?php $field('org_city', 'Ville', 'Facultatif si déjà présente dans l\'adresse'); ?>
+      <?php $field('org_email', 'E-mail de contact', 'Affiché sur les attestations et reçus d\'adhésion'); ?>
       <?php $field('org_rna', 'Numéro RNA'); ?>
       <?php $field('org_siret', 'SIRET', '14 chiffres'); ?>
       <?php $field('org_receipt_city', 'Ville de signature des reçus', 'Par défaut : la ville ci-dessus'); ?>

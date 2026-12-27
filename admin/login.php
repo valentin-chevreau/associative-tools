@@ -48,7 +48,7 @@ $attemptsLeft = max(0, 5 - $attempts);
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <title>Connexion admin — Touraine-Ukraine</title>
+  <title>Connexion admin — <?= htmlspecialchars(suite_org_short()) ?></title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -211,7 +211,7 @@ $attemptsLeft = max(0, 5 - $attempts);
     <div class="card">
       <?php $suiteLogo = suite_logo_data_uri(); ?>
       <div class="logo<?= $suiteLogo ? ' has-img' : '' ?>">
-        <?php if ($suiteLogo): ?><img src="<?= $suiteLogo ?>" alt="Touraine-Ukraine"><?php else: ?>TU<?php endif; ?>
+        <?php if ($suiteLogo): ?><img src="<?= $suiteLogo ?>" alt="<?= htmlspecialchars(suite_org_short()) ?>"><?php else: ?><?= htmlspecialchars(suite_org_initials()) ?><?php endif; ?>
         <span class="lock" aria-hidden="true">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
         </span>
@@ -257,7 +257,7 @@ $attemptsLeft = max(0, 5 - $attempts);
       <?php endif; ?>
 
       <div class="footer">
-        Touraine-Ukraine &copy; <?= date('Y') ?>
+        <?= htmlspecialchars(suite_org_short()) ?> &copy; <?= date('Y') ?>
       </div>
     </div>
   </div>

@@ -2,7 +2,7 @@
 declare(strict_types=1);
 /**
  * shared/suite_nav.php
- * Sidebar unifiée Touraine-Ukraine
+ * Sidebar unifiée de la suite
  */
 
 require_once __DIR__ . '/bootstrap.php';
@@ -29,9 +29,9 @@ if (!function_exists('suite_nav_public_render')) {
     <?php if ($logo): ?>
       <span class="tu-pubbar-logo"><img src="<?= $e($logo) ?>" alt=""></span>
     <?php else: ?>
-      <span class="tu-pubbar-logo tu-pubbar-logo-txt">TU</span>
+      <span class="tu-pubbar-logo tu-pubbar-logo-txt"><?= htmlspecialchars(suite_org_initials()) ?></span>
     <?php endif; ?>
-    <span class="tu-pubbar-name">Touraine-Ukraine</span>
+    <span class="tu-pubbar-name"><?= htmlspecialchars(suite_org_short()) ?></span>
   </a>
   <a href="<?= $e($loginUrl) ?>" class="tu-btn tu-btn-s tu-btn-sm">Connexion</a>
 </header>
@@ -100,9 +100,9 @@ function suite_nav_render(string $activeModule = '', string $activeItem = ''): v
     <?php if ($suiteLogo): ?>
       <div class="tu-sb-logo" style="background:#fff;padding:3px;"><img src="<?= $suiteLogo ?>" alt="" style="width:100%;height:100%;object-fit:contain;display:block;"></div>
     <?php else: ?>
-      <div class="tu-sb-logo">TU</div>
+      <div class="tu-sb-logo"><?= htmlspecialchars(suite_org_initials()) ?></div>
     <?php endif; ?>
-    <div class="tu-sb-name" style="font-size:14px;">Touraine-Ukraine</div>
+    <div class="tu-sb-name" style="font-size:14px;"><?= htmlspecialchars(suite_org_short()) ?></div>
   </a>
 
   <nav class="tu-sb-nav">
@@ -528,7 +528,7 @@ function suite_nav_render(string $activeModule = '', string $activeItem = ''): v
     </a>
     <?php endif; ?>
 
-    <?php if ($can('site_backoffice')): ?>
+    <?php if ($can('site_backoffice') && SITE_BACKOFFICE_URL !== ''): ?>
     <!-- BACKOFFICE DU SITE INTERNET (nouvel onglet) -->
     <a href="<?= h2(SITE_BACKOFFICE_URL) ?>" target="_blank" rel="noopener"
        class="tu-sb-item"
